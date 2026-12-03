@@ -125,3 +125,20 @@ def void_schedule(connection, schedule_id):
         raise db.InputError("Alleen een actief voorschot kan worden verworpen")
     db.execute(connection, "UPDATE advance_schedule SET status='void' WHERE id=%s",
                (schedule_id,))
+
+
+def change_first_due(connection, form):
+    schedule_id = db.positive_id(db.pick(form, "id"), "Voorschot")
+    first_due = db.iso_date(db.pick(form, "first_due_on"), "Eerste betaaldatum")
+    row = db.one(connection, """
+        SELECT status, valid_from, valid_until FROM advance_schedule
+        WHERE id=%s FOR UPDATE
+    """, (schedule_id,))
+    if row is None or row["status"] != "active":
+        raise db.InputError("Alleen een actief voorschot kan worden aangepast")
+    if first_due < row["valid_from"] or (
+            row["valid_until"] is not None and first_due >= row["valid_until"]):
+        raise db.InputError("Eerste betaaldatum moet binnen de geldigheidsperiode vallen")
+    db.execute(connection, """
+        UPDATE advance_schedule SET first_due_on=%s WHERE id=%s
+    """, (first_due, schedule_id))

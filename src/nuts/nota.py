@@ -151,6 +151,7 @@ def summarize(start, end, today, monthly_rows, daily_rows, rules, policies, sche
     salder_import_cost = ZERO
     incomplete = False
     incomplete_commodities = set()
+    unknown_usage_commodities = set()
     day = start
     while day < end:
         usage, sources = day_usage(day, today, start, monthly, daily)
@@ -160,6 +161,7 @@ def summarize(start, end, today, monthly_rows, daily_rows, rules, policies, sche
                 warnings.add("{}: ontbrekende verbruiksbasis".format(commodity))
                 incomplete = True
                 incomplete_commodities.add(commodity)
+                unknown_usage_commodities.add(commodity)
         active = rules_on(day, rules)
         for commodity in BY_COMMODITY:
             supply = [rule for rule in active if rule["commodity"] == commodity
@@ -252,8 +254,9 @@ def summarize(start, end, today, monthly_rows, daily_rows, rules, policies, sche
     if not payments:
         warnings.add("Geen geplande voorschotten voor dit contractjaar")
     due = sum((amount for _, amount in payments), ZERO)
-    elapsed = sum((amount for when, amount in payments if when < today), ZERO)
-    remaining = [(when, amount) for when, amount in payments if when >= today]
+    elapsed_payments = [(when, amount) for when, amount in payments if when <= today]
+    elapsed = sum((amount for _, amount in elapsed_payments), ZERO)
+    remaining = [(when, amount) for when, amount in payments if when > today]
     expected_cost = None if incomplete else totals["electricity"] + totals["gas"]
     adjusted = ((expected_cost - elapsed) / Decimal(len(remaining))) \
         if expected_cost is not None and remaining else None
@@ -263,7 +266,15 @@ def summarize(start, end, today, monthly_rows, daily_rows, rules, policies, sche
                             else totals["electricity"]),
         "gas_eur": None if "gas" in incomplete_commodities else totals["gas"],
         "expected_cost_eur": expected_cost, "salder_credit_eur": salder_credit,
-        "export_kwh": exported, "scheduled_eur": due, "scheduled_past_eur": elapsed,
+        "import_kwh": (None if "electricity" in unknown_usage_commodities else
+                       quantity_totals["import_low_kwh"] + quantity_totals["import_high_kwh"]),
+        "export_kwh": (None if "electricity" in unknown_usage_commodities else exported),
+        "gas_m3": None if "gas" in unknown_usage_commodities else quantity_totals["gas_m3"],
+        "scheduled_eur": due, "scheduled_past_eur": elapsed,
+        "scheduled_past_count": len(elapsed_payments),
+        "first_scheduled_on": payments[0][0] if payments else None,
+        "last_scheduled_on": elapsed_payments[-1][0] if elapsed_payments else None,
+        "next_scheduled_on": remaining[0][0] if remaining else None,
         "scheduled_count": len(payments),
         "scheduled_after_end_count": sum(1 for when, _ in payments if when >= end),
         "scheduled_after_end_eur": sum((amount for when, amount in payments
@@ -330,6 +341,13 @@ def euros(value):
     return "€ {:,.2f}".format(amount).replace(",", "_").replace(".", ",").replace("_", ".")
 
 
+def whole_quantity(value, unit):
+    if value is None:
+        return "onbekend"
+    amount = Decimal(str(value)).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
+    return "{:,.0f} {}".format(amount, unit).replace(",", ".")
+
+
 def page(connection, today=None, navigation=None):
     navigation = nav() if navigation is None else navigation
     result = report(connection, today)
@@ -363,6 +381,19 @@ def page(connection, today=None, navigation=None):
                         sources.get((commodity, "day"), 0),
                         sources.get((commodity, "history"), 0),
                         sources.get((commodity, "unknown"), 0)))
+    payment_dates = (
+        "De eerste geplande betaaldatum is {}. ".format(
+            esc(result["first_scheduled_on"]))
+        if result["first_scheduled_on"] else ""
+    ) + (
+        "De laatste geplande betaaldatum tot en met vandaag is {}. ".format(
+            esc(result["last_scheduled_on"]))
+        if result["last_scheduled_on"] else ""
+    ) + (
+        "De volgende geplande betaaldatum is {}.".format(
+            esc(result["next_scheduled_on"]))
+        if result["next_scheduled_on"] else ""
+    )
     suggestion = ("<p>Voor een nieuw maandbedrag ontbreken nog gegevens.</p>"
                   if required is None and remaining else
                   "<p>Er zijn geen resterende geplande betalingen in deze periode.</p>"
@@ -384,19 +415,32 @@ inclusief vaste levering, belastingen en netbeheer. Water staat hier buiten.</p>
 </table>{late_note}<p class="hint">Een positief saldo wijst op een mogelijk tegoed;
 een negatief saldo op mogelijk bijbetalen. Voorschotten zijn hier
 <em>gepland</em>, niet als bankbetaling bevestigd.</p></section>
+<section><h2>Verwacht jaarverbruik</h2><table>
+<tr><th>Stroom van het net</th><td>{import_kwh}</td></tr>
+<tr><th>Gas</th><td>{gas_m3}</td></tr>
+<tr><th>Teruglevering aan het net</th><td>{export_kwh}</td></tr>
+</table><p class="hint">Dit zijn geraamde hoeveelheden voor het contractjaar,
+van {start} t/m {last}. De stroomopbrengst van zonnepanelen die direct in huis
+wordt gebruikt, zit niet in de teruglevering.</p></section>
 <section><h2>Resterend voorschot</h2>
-<p>Volgens het schema zijn tot vandaag {past} aan voorschotten gepland.
-Er volgen nog {count} betaling(en), samen {future}.</p>{suggestion}
+<p>Op of vóór {today} zijn volgens het schema {past_count} voorschottermijn(en)
+gepland, samen {past}. Er volgen nog {count} termijn(en), samen {future}.</p>
+<p class="hint">{payment_dates} Dit zijn geplande datums, geen bevestigde
+bankafschrijvingen.</p>{suggestion}
 <p class="hint">Bij een maandelijks voorschot is het voorgestelde bedrag
 het bedrag voor elke resterende maand.</p>
 <p class="hint">Een negatief berekend nieuw bedrag wordt als € 0,00 getoond;
-een verwacht teveel betaald bedrag kan pas via de echte nota worden verrekend.</p></section>
-<section><h2>Basis van de raming</h2>
+een verwacht teveel betaald bedrag kan pas via de echte nota worden verrekend.</p>
+<p><a href="http://127.0.0.1:8765/advances">Voorschotten invoeren of corrigeren</a>
+<span class="hint">(open eerst de SSH-tunnel naar poort 8765)</span>.</p></section>
+<section><h2>Hoe de raming is opgebouwd</h2>
 <p>Afgesloten maanden komen uit de maandtotalen. De huidige maand gebruikt
 beschikbare dagwaarden; overige dagen volgen het gemiddelde van maximaal vier
 eerdere gelijknamige maanden. Bij een gedeeltelijke maand wordt het
-maandtotaal gelijk over de kalenderdagen verdeeld.</p><table><tr><th></th><th>Maandwaarde</th>
-<th>Dagwaarde</th><th>Historisch gemiddelde</th><th>Onbekend</th></tr>
+maandtotaal gelijk over de kalenderdagen verdeeld. De aantallen hieronder
+zijn <strong>dagen in het contractjaar</strong>, geen kWh of m³.</p>
+<table><tr><th></th><th>Afgesloten maanden</th>
+<th>Dagmetingen</th><th>Geraamd uit eerdere jaren</th><th>Zonder gegevens</th></tr>
 {electricity_sources}{gas_sources}</table>
 <p class="hint">De zonnepanelenverrekening is een schatting op basis van
 geraamde afname en teruglevering. Tarieven kunnen tijdens dit contractjaar
@@ -406,11 +450,17 @@ uiteindelijke jaaropbrengst.</p></section>{warnings}""".format(
         last=esc(result["end"] - timedelta(days=1)),
         electricity=euros(result["electricity_eur"]),
         gas=euros(result["gas_eur"]), total=euros(result["expected_cost_eur"]),
+        import_kwh=whole_quantity(result["import_kwh"], "kWh"),
+        gas_m3=whole_quantity(result["gas_m3"], "m³"),
+        export_kwh=whole_quantity(result["export_kwh"], "kWh"),
         salder=euros(result["salder_credit_eur"]),
         scheduled=euros(result["scheduled_eur"]),
         scheduled_count=result["scheduled_count"], late_note=late_note,
         balance=euros(balance),
+        today=esc(result["today"]),
+        past_count=result["scheduled_past_count"],
         past=euros(result["scheduled_past_eur"]), count=remaining,
+        payment_dates=payment_dates,
         future=euros(result["remaining_current_eur"]), suggestion=suggestion,
         electricity_sources=source_row("electricity", "Stroom"),
         gas_sources=source_row("gas", "Gas"), warnings=warning_box)

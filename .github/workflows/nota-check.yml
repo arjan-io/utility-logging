@@ -1,0 +1,16 @@
+name: Nota wijziging controleren
+on:
+  push:
+    branches: [codex/nota-jaarverbruik-20261203]
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Python syntax
+        run: python -m compileall -q src tests
+      - name: Nota en voorschot tests
+        run: PYTHONPATH=src PYTHONDONTWRITEBYTECODE=1 python -m unittest discover -s tests -p 'test_*.py' -v

@@ -518,7 +518,7 @@ class Handler(BaseHTTPRequestHandler):
         path = urlsplit(self.path).path
         if path not in ("/contract", "/settlement", "/source", "/rule",
                         "/export-excess", "/feedin-fixed", "/activate", "/discard",
-                        "/advance", "/advance-void", "/new", "/withdraw"):
+                        "/advance", "/advance-due", "/advance-void", "/new", "/withdraw"):
             self.send_error(HTTPStatus.NOT_FOUND)
             return
         if self.headers.get("Content-Type", "").split(";", 1)[0] != "application/x-www-form-urlencoded":
@@ -558,6 +558,9 @@ class Handler(BaseHTTPRequestHandler):
                 elif path == "/advance":
                     advance_logic.save_schedule(connection, form)
                     message = "Voorschot opgeslagen."
+                elif path == "/advance-due":
+                    advance_logic.change_first_due(connection, form)
+                    message = "Eerste betaaldatum aangepast."
                 elif path == "/advance-void":
                     advance_logic.void_schedule(
                         connection, logic.positive_id(form.get("id", ""), "Voorschot"))
