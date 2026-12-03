@@ -94,6 +94,13 @@ en `DASHBOARD_WEB_PORT` in `.env` bepalen het adres en de poort op de Pi.
 De notapagina op poort `8766` en het afgeschermde tarievenbeheer op
 poort `8765` blijven aparte diensten.
 
+Bij een HTTPS-proxy voor het dashboard moet dezelfde proxyhost ook een
+**Custom Location** `/nota` hebben. Laat die locatie via **HTTP** doorsturen
+naar het Pi-adres op poort `8766`; de proxy verzorgt HTTPS voor de browser.
+De dashboardlink blijft dan op dezelfde publieke host, bijvoorbeeld
+`https://nuts.famhes.party/nota`. Bij rechtstreeks bezoek aan de Pi op
+poort `8767` verwijst de link naar poort `8766` van de Pi.
+
 `water.rate` is het gemiddelde aantal liters per minuut over de laatste
 drie minuten. Na drie minuten zonder puls wordt het nul, mits een
 waterheartbeat in de laatste tien minuten bevestigt dat de lezer nog

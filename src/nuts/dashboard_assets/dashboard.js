@@ -417,6 +417,13 @@ function makeCards(data) {
   });
 }
 
+function notaHref(page, port) {
+  const url = new URL('/nota', page.href);
+  // The direct Pi dashboard has an HTTP port; HTTPS is terminated by the proxy.
+  if (page.protocol === 'http:' && page.port) url.port = String(port);
+  return url.href;
+}
+
 async function refresh() {
   const message = document.getElementById('message');
   message.textContent = '';
@@ -424,8 +431,7 @@ async function refresh() {
     const response = await fetch('/api/dashboard', {cache: 'no-store'});
     if (!response.ok) throw Error('Server tijdelijk niet beschikbaar');
     const data = await response.json();
-    document.querySelector('.nota-link').href =
-      `${location.protocol}//${location.hostname}:${data.nota_port}/nota`;
+    document.querySelector('.nota-link').href = notaHref(location, data.nota_port);
     makeCards(data);
     makeCharts(data);
     document.getElementById('updated').textContent = 'Bijgewerkt ' + localStamp(data.generated_at_utc);
