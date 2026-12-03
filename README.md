@@ -547,7 +547,9 @@ de verwachte nota telt het één keer. Water kan alleen
 apart worden gekoppeld. Vul het bedrag per maand of kwartaal, de
 ingangsdatum van de regeling en de **werkelijke eerste betaaldatum** in.
 Die betaaldatum mag later liggen dan de contractstart. Een nieuw bedrag voor dezelfde
-contracten sluit de vorige regeling op zijn ingangsdatum. Een foutieve
+contracten sluit de vorige regeling op zijn ingangsdatum. Bij een verkeerd
+ingevoerde eerste betaaldatum kun je die in de tabel met ingevoerde
+voorschotten aanpassen met **Datum opslaan**. Een foutieve
 regeling kun je verwerpen; het administratieve record blijft bewaard.
 
 ## Verwachte nota
@@ -565,6 +567,9 @@ dagen gebruiken het gemiddelde van maximaal vier eerdere overeenkomstige
 kalendermaanden. Bij een gedeeltelijke maand wordt het maandtotaal naar
 kalenderdagen verdeeld. De prognose telt stroom en gas samen, inclusief
 vaste kosten, belasting en netbeheer. Water valt erbuiten.
+De nota toont ook de geraamde jaarhoeveelheden: stroom van het net, gas en
+teruglevering aan het net. De tabel met de herkomst van de raming telt
+**kalenderdagen**, geen kWh of m³.
 
 Het ingevoerde voorschot is een **geplande** betaling; de pagina kan niet
 zien wat daadwerkelijk van de bankrekening is afgeschreven. Een gezamenlijk
@@ -572,6 +577,9 @@ voorschot voor stroom en gas telt eenmaal mee. Het voorgestelde nieuwe
 bedrag is `(geraamde jaarkosten - reeds geplande voorschotten) /
 aantal resterende betalingen` en wordt op minimaal nul getoond. Bij een
 maandelijks voorschot is dit het voorgestelde bedrag per resterende maand.
+Een termijn met betaaldatum vandaag telt bij de tot en met vandaag geplande
+termijnen. De pagina toont de eerste, laatst verstreken en volgende
+betaaldatum, zodat het ingevoerde schema te controleren is.
 De termijnen worden toegerekend aan de contractmaanden vanaf de
 ingangsdatum van het voorschotschema. Als de leverancier pas later het eerste
 voorschot incasseert, kan de twaalfde betaaldatum na het einde van het

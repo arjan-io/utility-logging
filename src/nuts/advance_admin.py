@@ -40,11 +40,19 @@ def page(connection, csrf, message=""):
     for row in schedules:
         action = ""
         if row["status"] == "active":
-            action = ('<form method="post" action="/advance-void">'
+            action = ('<form method="post" action="/advance-due">'
+                      '<input type="hidden" name="csrf" value="{}">'
+                      '<input type="hidden" name="id" value="{}">'
+                      '<label for="advance-due-{}">Eerste betaaldatum wijzigen</label>'
+                      '<input id="advance-due-{}" name="first_due_on" type="date" '
+                      'value="{}" required><button>Datum opslaan</button></form>'
+                      '<form method="post" action="/advance-void">'
                       '<input type="hidden" name="csrf" value="{}">'
                       '<input type="hidden" name="id" value="{}">'
                       '<button class="muted">Verwerpen</button></form>').format(
-                          esc(csrf), row["id"])
+                          esc(csrf), esc(row["id"]), esc(row["id"]),
+                          esc(row["id"]), esc(row["first_due_on"]),
+                          esc(csrf), esc(row["id"]))
         listing.append(
             "<tr><td>{}</td><td>€{} per {}</td><td>{} – {}</td>"
             "<td>{}</td><td>{}</td><td>{}</td></tr>".format(
@@ -68,6 +76,7 @@ button{{background:#08736f;color:white;border:0;border-radius:6px;padding:.6rem 
 .muted{{background:#687b83}}table{{border-collapse:collapse;width:100%}}
 td,th{{border-bottom:1px solid #d9e1e5;padding:.6rem;text-align:left;vertical-align:top}}
 .scroll{{overflow-x:auto}}.hint{{color:#425863}}.notice{{background:#e7f4ec;padding:.8rem;border-radius:6px}}
+td form{{margin-bottom:.5rem}}td form label{{font-size:.875rem}}td form input{{min-width:10rem}}
 </style><main><nav><a href="/">← Tarieven</a> · <a href="/nota">Verwachte nota</a></nav><h1>Voorschotten</h1>{notice}
 <p class="hint">Dit zijn afgesproken periodieke bedragen, geen geregistreerde bankbetalingen.
 Eén gezamenlijk voorschot voor stroom en gas wordt één keer opgeslagen en aan beide contracten gekoppeld.
