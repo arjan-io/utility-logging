@@ -1,16 +1,16 @@
 /* Small self-contained SVG charts: columns for totals, a spline for five-year averages. */
 const COLORS = {
-  electricityLow: '#b77b4a', electricityHigh: '#69401f',
-  pvLight: '#378f4a', pv: '#19864a',
-  gas: '#ffdf00', water: '#246ec3',
+  electricityLow: '#df893e', electricityHigh: '#994816',
+  pvLight: '#52be71', pv: '#15994b',
+  gas: '#ffdc00', water: '#1274d6',
   average: '#263238',
 };
-const SOLAR_YEARS = ['#82c67c', '#5baf66', COLORS.pvLight, COLORS.pv, '#0e5e31'];
+const SOLAR_YEARS = ['#a4e7ac', '#7bd48c', COLORS.pvLight, COLORS.pv, '#086536'];
 const YEAR_PALETTES = {
-  import_total_kwh: ['#c59670', '#ad7950', '#945e36', '#774722', '#5c3218'],
+  import_total_kwh: ['#ffc386', COLORS.electricityLow, '#bd6223', COLORS.electricityHigh, '#703010'],
   export_total_kwh: SOLAR_YEARS,
   gas_m3: ['#fff49a', '#ffec55', COLORS.gas, '#ffc400', '#f5a900'],
-  water_m3: ['#82b7e8', '#5c9fdd', '#3f87cf', '#246ec3', '#15549c'],
+  water_m3: ['#92d4ff', '#58b5fa', '#2994ed', COLORS.water, '#084d9e'],
   pv_generated_kwh: SOLAR_YEARS,
 };
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -374,17 +374,17 @@ function renderHistory() {
   host.replaceChildren();
   const metrics = [
     ['stroom', 'Stroomafname', 'import_total_kwh', 'kWh', [
-      {key: 'import_low_kwh', label: 'Dal', quality: 'electricity_quality', color: '#df893e'},
-      {key: 'import_high_kwh', label: 'Normaal', quality: 'electricity_quality', color: '#994816'},
+      {key: 'import_low_kwh', label: 'Dal', quality: 'electricity_quality', color: COLORS.electricityLow},
+      {key: 'import_high_kwh', label: 'Normaal', quality: 'electricity_quality', color: COLORS.electricityHigh},
     ]],
     ['zon', 'Zonnepanelen', 'pv_generated_kwh', 'kWh', [
-      {key: 'pv_generated_kwh', label: 'Opwek', quality: 'pv_quality', color: '#15994b'},
+      {key: 'pv_generated_kwh', label: 'Opwek', quality: 'pv_quality', color: COLORS.pv},
     ]],
     ['gas', 'Gas', 'gas_m3', 'm³', [
-      {key: 'gas_m3', label: 'Gas', quality: 'gas_quality', color: '#ffdc00'},
+      {key: 'gas_m3', label: 'Gas', quality: 'gas_quality', color: COLORS.gas},
     ]],
     ['water', 'Water', 'water_liters', 'liter', [
-      {key: 'water_liters', label: 'Water', quality: 'water_quality', color: '#1274d6'},
+      {key: 'water_liters', label: 'Water', quality: 'water_quality', color: COLORS.water},
     ]],
   ];
   for (const [tab, title, key, unit, series] of metrics) {
@@ -431,6 +431,10 @@ function makeOverview(data) {
   overviewData = data;
   const current = data.current;
   const watts = value => value == null ? '—' : valueText(value, 0) + ' W';
+  const rate = (value, unit) => value == null ? '—' :
+    new Intl.NumberFormat('nl-NL', {minimumFractionDigits: 2, maximumFractionDigits: 2}).format(value) + ' ' + unit;
+  document.getElementById('gas-rate').textContent = rate(current.gas_m3_per_hour, 'm³/u');
+  document.getElementById('water-rate').textContent = rate(current.water_liters_per_min, 'l/min');
   const net = current.import_w == null || current.export_w == null
     ? null : current.import_w - current.export_w;
   document.getElementById('solar-w').textContent = watts(current.pv_w);

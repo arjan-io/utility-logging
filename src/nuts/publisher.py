@@ -11,6 +11,7 @@ from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal, ROUND_HALF_UP
 from zoneinfo import ZoneInfo
 
+from . import flow_rates
 from .mqtt_topics import PUBLISHER_SUFFIXES, configured_topics
 from .usage import day_start_utc
 
@@ -107,33 +108,22 @@ class MeterRepository:
         """, (sql_time(start - margin), sql_time(end + margin)))
 
     def water_flow(self, now):
-        row = self.one("""
-            SELECT COALESCE(SUM(CASE WHEN measured_at_utc >= %s
-                                     THEN liters ELSE 0 END), 0) AS liters,
-                   MAX(measured_at_utc) AS latest_event
-            FROM water_event WHERE measured_at_utc >= %s
-              AND measured_at_utc < %s
-        """, (sql_time(now - timedelta(minutes=3)),
-              sql_time(now - timedelta(minutes=10)), sql_time(now)))
-        if row["latest_event"] is None:
-            return None
-        return float(Decimal(str(row["liters"])) / Decimal("3"))
+        end = sql_time(now)
+        rows = self.rows("""
+            SELECT measured_at_utc, liters FROM water_event
+            WHERE measured_at_utc >= %s AND measured_at_utc < %s
+        """, (end - flow_rates.LOOKBACK, end))
+        return flow_rates.water_flow(rows, end)
 
     def gas_rate(self, now):
+        end = sql_time(now)
         rows = self.rows("""
             SELECT DISTINCT gas_measured_at_utc, gas_m3
             FROM p1_reading
             WHERE gas_measured_at_utc >= %s
               AND gas_measured_at_utc <= %s AND gas_m3 IS NOT NULL
-            ORDER BY gas_measured_at_utc DESC LIMIT 3
-        """, (sql_time(now - timedelta(minutes=10)), sql_time(now)))
-        if len(rows) < 2:
-            return 0.0
-        latest, previous = rows[0], rows[1]
-        seconds = (latest["gas_measured_at_utc"] - previous["gas_measured_at_utc"]).total_seconds()
-        delta = Decimal(str(latest["gas_m3"])) - Decimal(str(previous["gas_m3"]))
-        return round(float(delta * Decimal("3600") / Decimal(str(seconds))), 2) \
-            if seconds > 0 and delta > 0 else 0.0
+        """, (end - flow_rates.LOOKBACK, end))
+        return flow_rates.gas_rate(rows, end)
 
     def variable_rates(self, commodity, day):
         rows = self.rows("""
@@ -315,13 +305,14 @@ def build_payloads(repo, now=None, topics=None):
             "kostenVandaag": costs["electricity"][0],
             "kostenGister": costs["electricity"][1]}
     if "dsmr/gas" in wanted:
+        # Keep the existing numeric MQTT fallback for openHAB.
+        rate = repo.gas_rate(now)
         payloads["dsmr/gas"] = {
-            "rate": repo.gas_rate(now), "costsToday": costs["gas"][0],
+            "rate": rate if rate is not None else 0.0, "costsToday": costs["gas"][0],
             "costsYesterday": costs["gas"][1]}
     if "water" in wanted:
-        flow = repo.water_flow(now)
         payloads["water"] = {
-            "rate": round(flow, 2) if flow is not None else None,
+            "rate": repo.water_flow(now),
             "costsToday": costs["water"][0],
             "costsYesterday": costs["water"][1]}
     return payloads

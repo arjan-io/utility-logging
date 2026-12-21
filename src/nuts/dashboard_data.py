@@ -9,6 +9,8 @@ from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
+from .flow_rates import gas_rate, water_flow
+
 
 LOCAL = ZoneInfo("Europe/Amsterdam")
 UTC = timezone.utc
@@ -278,9 +280,8 @@ def snapshot(connection, now=None):
         "export_w": number(latest_p1["export_w"]) if p1_fresh else None,
         "pv_w": number(latest_pv["current_w"]) if pv_fresh else None,
         "gas_meter_m3": number(latest_gas["gas_m3"]) if latest_gas and raw_end - latest_gas["measured_at_utc"] <= timedelta(hours=2) else None,
-        "water_liters_per_min": (float(sum((row["liters"] for row in water
-            if row["measured_at_utc"] >= raw_end - timedelta(minutes=3)), Decimal("0")) / Decimal("3"))
-            if latest_water and raw_end - latest_water["measured_at_utc"] <= timedelta(minutes=10) else None),
+        "gas_m3_per_hour": gas_rate(p1, raw_end),
+        "water_liters_per_min": water_flow(water, raw_end),
     }
     current["home_w"] = (max(0, current["pv_w"] + current["import_w"] - current["export_w"])
                          if p1_fresh and pv_fresh else None)
