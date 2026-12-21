@@ -17,9 +17,39 @@
     <nav class="tabs" aria-label="Onderdelen"><button class="active" data-tab="overzicht">Overzicht</button><button data-tab="stroom">Stroom</button><button data-tab="gas">Gas</button><button data-tab="water">Water</button><button data-tab="zon">Zon</button></nav>
     <div id="message" role="status"></div>
     <section id="overzicht" class="tab-panel active" aria-label="Overzicht">
-      <div class="cards" id="live-cards"></div>
-      <div class="two-col"><article class="panel"><div class="panel-heading"><div><p class="eyebrow">LAATSTE 24 UUR</p><h2>Vermogen</h2></div><span class="unit">Watt</span></div><div id="overview-power" class="chart"></div></article><article class="panel"><div class="panel-heading"><div><p class="eyebrow">GISTEREN</p><h2>Kosten per onderdeel</h2></div><span class="unit">geschat dagtotaal</span></div><div id="cost-cards" class="cost-list"></div></article></div>
-      <article class="panel"><div class="panel-heading"><div><p class="eyebrow">LAATSTE 31 DAGEN</p><h2>Verbruik per dag</h2></div></div><div id="overview-days" class="chart"></div></article>
+      <article class="panel flow-panel">
+        <h2 class="eyebrow">Actueel vermogen</h2>
+        <div class="flow">
+          <div class="source solar">
+            <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M17 16a7 7 0 0 1 14 0M24 2v3M13 6l2 2M35 6l-2 2M7 15h4M37 15h4M9 20h30l5 17H4zM7 28h34M19 20l-2 17M29 20l2 17M24 37v6M16 43h16"/></svg>
+            <div>Zonnepanelen<strong id="solar-w"></strong></div>
+          </div>
+          <span id="solar-arrow" aria-hidden="true"></span>
+          <div class="source">
+            <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M3 23L24 4l21 19M9 18v25h11V29h8v14h11V18"/></svg>
+            <div>Huisverbruik<strong id="house-w"></strong></div>
+          </div>
+          <span id="grid-arrow" aria-hidden="true"></span>
+          <div class="source">
+            <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M12 44L24 3l12 41M6 17l18-9 18 9H6zM2 28l22-8 22 8H2zM13 42l18-14M35 42L17 28M6 17v4M42 17v4M2 28v4M46 28v4"/></svg>
+            <div><span id="grid-label">Net</span><strong id="grid-w"></strong></div>
+          </div>
+        </div>
+      </article>
+      <div class="overview-heading">
+        <h2>Verbruik en opwek</h2>
+        <div class="periods" role="group" aria-label="Periode van de grafieken">
+          <button data-period="7" aria-pressed="true">7 dagen</button>
+          <button data-period="31" aria-pressed="false">31 dagen</button>
+          <button data-period="12" aria-pressed="false">12 maanden</button>
+        </div>
+      </div>
+      <div id="overview-charts" class="chart-grid"></div>
+      <article class="panel yesterday">
+        <h2 class="eyebrow">Geschatte kosten gisteren</h2>
+        <div id="cost-cards"></div>
+      </article>
+      <p class="footnote">Vandaag telt vanaf middernacht. ≈ geeft een benadering bij ontbrekende of oudere metingen aan. De grafieken tonen afgesloten perioden.</p>
     </section>
     <section id="stroom" class="tab-panel" aria-label="Stroom"><div class="section-head"><h2>Stroom</h2><p>Afname en teruglevering, gescheiden naar normaal en dal.</p></div><div id="stroom-charts" class="chart-grid"></div></section>
     <section id="gas" class="tab-panel" aria-label="Gas"><div class="section-head"><h2>Gas</h2><p>Verbruik uit de cumulatieve gasmeterstand.</p></div><div id="gas-charts" class="chart-grid"></div></section>

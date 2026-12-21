@@ -69,7 +69,9 @@ function linePath(points, smooth) {
 function chart(target, title, rows, series, options = {}) {
   const host = document.getElementById(target);
   host.replaceChildren();
-  const width = 760, height = 230, left = 48, right = 17, top = 14, bottom = 35;
+  const width = options.overview && rows.length !== 31 ? 540 : 760;
+  const height = options.overview && rows.length !== 31 ? 184 : 230;
+  const left = 48, right = 17, top = 14, bottom = 35;
   const plotWidth = width - left - right, plotHeight = height - top - bottom;
   const barSeries = series.filter(item => item.type !== 'spline' && options.mode !== 'line');
   const lineSeries = options.mode === 'line' ? series : series.filter(item => item.type === 'spline');
@@ -92,7 +94,10 @@ function chart(target, title, rows, series, options = {}) {
   const maximum = Math.max(0.01, ...values) * 1.12;
   const y = value => top + plotHeight - value / maximum * plotHeight;
   const x = index => left + (index + 0.5) * plotWidth / rows.length;
-  const labelAt = index => options.time ? localTime(rows[index].time_utc)
+  const labelAt = index => options.week
+    ? new Date(rows[index].date + 'T12:00:00').toLocaleDateString('nl-NL', {weekday: 'short'})
+    : options.time ? localTime(rows[index].time_utc)
+    : options.overview && options.month ? monthLabel(rows[index].date)
     : options.year ? rows[index].date.slice(0, 4)
     : options.month ? rows[index].date.slice(0, 7)
     : options.compare ? monthLabel(rows[index].date)
@@ -112,7 +117,7 @@ function chart(target, title, rows, series, options = {}) {
     label.textContent = valueText(maximum * (4 - index) / 4, options.digits ?? 1);
     svg.append(label);
   }
-  const every = Math.max(1, Math.ceil(rows.length / (options.compare ? 12 : 7)));
+  const every = options.overview && options.month ? 1 : Math.max(1, Math.ceil(rows.length / (options.compare ? 12 : 7)));
   rows.forEach((row, index) => {
     if (index % every !== 0 && index !== rows.length - 1) return;
     const label = svgNode('text', {
@@ -146,7 +151,8 @@ function chart(target, title, rows, series, options = {}) {
         class: `chart-bar ${quality === 'estimated' ? 'estimated' : ''}`,
       });
       const tooltip = svgNode('title');
-      tooltip.textContent = `${labelAt(index)} · ${item.label}: ${valueText(value, 3)} ${options.unit || ''}${quality === 'estimated' ? ' · benaderde waarde' : ''}`;
+      const periodLabel = options.overview ? (options.month ? row.date.slice(0, 7) : dateLabel(row.date)) : labelAt(index);
+      tooltip.textContent = `${periodLabel} · ${item.label}: ${valueText(value, 3)} ${options.unit || ''}${quality === 'estimated' ? ' · benaderde waarde' : ''}`;
       rect.append(tooltip);
       svg.append(rect);
       if (options.showBarValues !== false && value > 0 &&
@@ -209,6 +215,7 @@ function chart(target, title, rows, series, options = {}) {
     });
     finish();
   });
+  if (options.overview) return;
   const legend = document.createElement('div');
   legend.className = 'legend';
   series.forEach(item => {
@@ -291,10 +298,6 @@ function makeCharts(data) {
     {key: 'export_low_kwh', quality: 'electricity_quality', label: 'Dal', color: COLORS.pvLight},
     {key: 'export_high_kwh', quality: 'electricity_quality', label: 'Normaal', color: COLORS.pv},
   ];
-  chart('overview-power', 'Netafname laatste 24 uur', data.recent.import_w,
-    [{key: 'value', label: 'Netafname', color: COLORS.electricityHigh}], {mode: 'line', time: true, unit: 'W', digits: 0});
-  chart('overview-days', 'Stroomafname per dag', days, lowHigh,
-    {mode: 'stacked', unit: 'kWh'});
   const definitions = [
     ['stroom-charts', 'Netafname', 'LAATSTE 24 UUR', 'power-import', data.recent.import_w,
       [{key: 'value', label: 'Afname', color: COLORS.electricityHigh}], {mode: 'line', time: true, unit: 'W', digits: 0}],
@@ -358,74 +361,100 @@ function makeCharts(data) {
   });
 }
 
-function makeCards(data) {
-  const current = data.current;
-  const cards = [
-    ['Huisverbruik', current.home_w, 'W', current.p1_at_utc],
-    ['Netafname', current.import_w, 'W', current.p1_at_utc],
-    ['Zonnepanelen', current.pv_w, 'W', current.pv_at_utc],
-    ['Gasstand', current.gas_meter_m3, 'm³', current.gas_at_utc],
-    ['Waterdebiet', current.water_liters_per_min, 'l/min', current.water_at_utc],
-  ];
-  const host = document.getElementById('live-cards');
+let overviewData;
+let period = 7;
+
+function renderHistory() {
+  const data = overviewData;
+  if (!data) return;
+  const month = period === 12;
+  const rows = (month ? data.months : data.days).slice(-period);
+  const today = data.today_usage;
+  const host = document.getElementById('overview-charts');
   host.replaceChildren();
-  cards.forEach(([label, value, unit, stamp]) => {
-    const card = document.createElement('div');
-    card.className = 'card';
-    const heading = document.createElement('span');
-    heading.className = 'label';
-    heading.textContent = label;
-    const number = document.createElement('span');
-    number.className = 'value' + (unit === 'm³' ? ' gas-reading' : '') +
-      (value == null ? ' missing' : '');
-    const digits = unit === 'm³' ? 1 : 0;
-    number.textContent = value == null ? 'Geen actuele waarde' :
-      `${new Intl.NumberFormat('nl-NL', {
-        minimumFractionDigits: digits, maximumFractionDigits: digits,
-      }).format(value)} ${unit}`;
-    const detail = document.createElement('span');
-    detail.className = 'detail';
-    detail.textContent = localStamp(stamp);
-    card.append(heading, number, detail);
+  const metrics = [
+    ['stroom', 'Stroomafname', 'import_total_kwh', 'kWh', [
+      {key: 'import_low_kwh', label: 'Dal', quality: 'electricity_quality', color: '#df893e'},
+      {key: 'import_high_kwh', label: 'Normaal', quality: 'electricity_quality', color: '#994816'},
+    ]],
+    ['zon', 'Zonnepanelen', 'pv_generated_kwh', 'kWh', [
+      {key: 'pv_generated_kwh', label: 'Opwek', quality: 'pv_quality', color: '#15994b'},
+    ]],
+    ['gas', 'Gas', 'gas_m3', 'm³', [
+      {key: 'gas_m3', label: 'Gas', quality: 'gas_quality', color: '#ffdc00'},
+    ]],
+    ['water', 'Water', 'water_liters', 'liter', [
+      {key: 'water_liters', label: 'Water', quality: 'water_quality', color: '#1274d6'},
+    ]],
+  ];
+  for (const [tab, title, key, unit, series] of metrics) {
+    const card = document.createElement('article');
+    card.className = 'panel';
+    const heading = document.createElement('div');
+    heading.className = 'overview-title';
+    const button = document.createElement('button');
+    button.textContent = title;
+    button.onclick = () => document.querySelector('[data-tab="' + tab + '"]').click();
+    const summary = document.createElement('span');
+    const value = document.createElement('strong');
+    value.textContent = today[key] == null ? '—' :
+      (today.estimated.includes(key) ? '≈ ' : '') + valueText(today[key], unit === 'liter' ? 0 : 1) + ' ' + unit;
+    summary.append(value, ' vandaag');
+    if (tab === 'zon' && today.pv_at_utc) summary.append(' · ' + localTime(today.pv_at_utc));
+    heading.append(button, summary);
+    const plot = document.createElement('div');
+    plot.id = 'overview-' + tab;
+    plot.className = period === 7 ? 'chart' : 'chart dense';
+    plot.onclick = () => button.click();
+    card.append(heading, plot);
     host.append(card);
-  });
-  const yesterday = data.days.at(-1);
-  const costs = data.costs[yesterday.date] || {};
+    const observations = tab === 'water' ? rows.map(row => ({...row,
+      water_liters: row.water_m3 == null ? null : row.water_m3 * 1000})) : rows;
+    chart(plot.id, title + ' (' + unit + ')', observations, series, {
+      mode: series.length > 1 ? 'stacked' : 'column', overview: true,
+      unit, week: period === 7, month, digits: unit === 'liter' ? 0 : 1,
+      barDigits: month ? 0 : undefined,
+    });
+  }
+}
+
+document.querySelectorAll('.periods button').forEach(button => {
+  button.onclick = () => {
+    period = Number(button.dataset.period);
+    document.querySelectorAll('.periods button').forEach(item =>
+      item.setAttribute('aria-pressed', String(item === button)));
+    renderHistory();
+  };
+});
+
+function makeOverview(data) {
+  overviewData = data;
+  const current = data.current;
+  const watts = value => value == null ? '—' : valueText(value, 0) + ' W';
+  const net = current.import_w == null || current.export_w == null
+    ? null : current.import_w - current.export_w;
+  document.getElementById('solar-w').textContent = watts(current.pv_w);
+  document.getElementById('house-w').textContent = watts(current.home_w);
+  document.getElementById('grid-w').textContent = watts(net == null ? null : Math.abs(net));
+  document.getElementById('grid-label').textContent = net < 0 ? 'Teruglevering' : net > 0 ? 'Netafname' : 'Net';
+  document.getElementById('solar-arrow').className = current.pv_w > 0 ? 'sending' : '';
+  document.getElementById('grid-arrow').className = net < 0 ? 'sending' : net > 0 ? 'receiving' : '';
+  renderHistory();
+
+  const costs = data.costs[data.days.at(-1).date] || {};
+  const items = [['Stroom', costs.electricity?.total_eur], ['Gas', costs.gas?.total_eur],
+    ['Water', costs.water?.total_eur]];
+  const complete = items.every(([, amount]) => Number.isFinite(amount));
+  items.push(['Totaal', complete ? items.reduce((sum, [, amount]) => sum + amount, 0) : null]);
   const list = document.getElementById('cost-cards');
   list.replaceChildren();
-  [['electricity', 'Stroom'], ['gas', 'Gas'], ['water', 'Water']].forEach(([key, label]) => {
-    const row = document.createElement('div');
-    row.className = 'cost-row';
-    const name = document.createElement('span');
-    name.textContent = label;
-    const amount = document.createElement('strong');
-    const cost = costs[key];
-    if (!cost) {
-      amount.textContent = 'Onbekend';
-    } else {
-      const network = cost.components.network;
-      const fixed = cost.components.fixed_supply;
-      const totalLabel = document.createElement('small');
-      totalLabel.className = 'cost-total-label';
-      totalLabel.textContent = key === 'water'
-        ? fixed == null ? 'Totaal' : 'Totaal inclusief vastrecht'
-        : network == null ? 'Totaal zonder netbeheer' : 'Totaal inclusief netbeheer';
-      const total = document.createElement('span');
-      total.textContent = euro(cost.total_eur);
-      const note = document.createElement('small');
-      const estimate = cost.status === 'estimate' || yesterday[key + '_quality'] === 'estimated'
-        ? 'Kostenraming · ' : '';
-      note.textContent = key === 'water'
-        ? estimate + (fixed == null ? 'geen vastrechtregel' : 'waarvan vastrecht ' + euro(fixed))
-        : network == null
-          ? estimate + 'netbeheer ontbreekt in de kostenregels'
-          : estimate + 'netbeheer ' + euro(network) +
-            ' · overige kosten ' + euro(cost.excluding_network_eur);
-      amount.append(totalLabel, total, note);
-    }
-    row.append(name, amount);
-    list.append(row);
-  });
+  for (const [name, amount] of items) {
+    const item = document.createElement('div');
+    const price = document.createElement('strong');
+    price.textContent = euro(amount);
+    item.append(name, price);
+    list.append(item);
+  }
 }
 
 function notaHref(page, port) {
@@ -443,7 +472,7 @@ async function refresh() {
     if (!response.ok) throw Error('Server tijdelijk niet beschikbaar');
     const data = await response.json();
     document.querySelector('.nota-link').href = notaHref(location, data.nota_port);
-    makeCards(data);
+    makeOverview(data);
     makeCharts(data);
     document.getElementById('updated').textContent = 'Bijgewerkt ' + localStamp(data.generated_at_utc);
   } catch (error) {

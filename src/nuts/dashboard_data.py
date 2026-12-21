@@ -150,6 +150,49 @@ def daily_costs(rows, days, daily_rows):
     return result
 
 
+def meter_today(rows, fields, stamp, start, end, gap_minutes, freshness):
+    """Use the first available reading when the midnight interval is missing."""
+    samples = {}
+    for row in rows:
+        at = row[stamp]
+        if at is None or at > end or any(row[key] is None for key in fields):
+            continue
+        reading = tuple(Decimal(str(row[key])) for key in fields)
+        if at in samples and samples[at] != reading:
+            return None, False
+        samples[at] = reading
+    before = max((at for at in samples if at <= start), default=None)
+    times = sorted(at for at in samples if at >= start)
+    if not times:
+        return None, False
+    approximate = end - times[-1] > timedelta(minutes=freshness)
+    if before is None or times[0] - before > timedelta(minutes=gap_minutes):
+        before = times[0]
+        approximate = True
+        if len(times) < 2:
+            return None, False
+    elif before < start:
+        times.insert(0, before)
+    for a, b in zip(times, times[1:]):
+        if any(new < old for old, new in zip(samples[a], samples[b])):
+            return None, False
+    baseline = sum(samples[before])
+    if before < start:
+        after = times[1]
+        fraction = Decimal(str((start - before) / (after - before)))
+        baseline += (sum(samples[after]) - baseline) * fraction
+    return float(sum(samples[times[-1]]) - baseline), approximate
+
+
+def water_today(rows, start, end):
+    events = [row for row in rows if row["measured_at_utc"] >= start]
+    if not events:
+        return None, False
+    times = [start] + [row["measured_at_utc"] for row in events] + [end]
+    approximate = any(b - a > timedelta(minutes=15) for a, b in zip(times, times[1:]))
+    return float(sum(row["liters"] for row in events)), approximate
+
+
 def snapshot(connection, now=None):
     now = now or datetime.now(UTC)
     local_today = now.astimezone(LOCAL).date()
@@ -158,8 +201,11 @@ def snapshot(connection, now=None):
     current_month = local_today.replace(day=1)
     first_month = date(local_today.year - 4, 1, 1)
     last_month = previous_month(current_month)
-    raw_start = (now - timedelta(hours=24)).replace(tzinfo=None)
-    raw_end = now.replace(tzinfo=None)
+    raw_end = now.astimezone(UTC).replace(tzinfo=None)
+    raw_start = raw_end - timedelta(hours=24)
+    midnight = datetime.combine(local_today, datetime.min.time(), LOCAL).astimezone(UTC).replace(tzinfo=None)
+    # On a 25-hour day the 24-hour graphs no longer include midnight.
+    meter_start = min(raw_start, midnight - timedelta(minutes=15))
 
     daily_rows = query(connection, """
         SELECT * FROM daily_usage WHERE usage_date BETWEEN %s AND %s
@@ -174,11 +220,17 @@ def snapshot(connection, now=None):
         FROM daily_cost_line WHERE cost_date BETWEEN %s AND %s
     """, (yesterday, local_today))
     p1 = query(connection, """
-        SELECT measured_at_utc, import_w, export_w, gas_m3,
+        SELECT measured_at_utc, import_w, export_w, gas_m3, gas_measured_at_utc,
                import_low_kwh, import_high_kwh, export_low_kwh, export_high_kwh
         FROM p1_reading WHERE measured_at_utc BETWEEN %s AND %s
         ORDER BY measured_at_utc
-    """, (raw_start, raw_end))
+    """, (meter_start, raw_end))
+    solar_today = query(connection, """
+        SELECT measured_at_utc, generated_kwh FROM pv_day_observation
+        WHERE usage_date = %s AND generated_kwh IS NOT NULL
+          AND measured_at_utc BETWEEN %s AND %s
+        ORDER BY measured_at_utc DESC LIMIT 1
+    """, (local_today, midnight, raw_end))
     pv = query(connection, """
         SELECT measured_at_utc, current_w, generated_total_kwh
         FROM pv_reading WHERE measured_at_utc BETWEEN %s AND %s
@@ -195,7 +247,21 @@ def snapshot(connection, now=None):
     water = query(connection, """
         SELECT measured_at_utc, liters FROM water_event
         WHERE measured_at_utc BETWEEN %s AND %s ORDER BY measured_at_utc
-    """, (raw_start, raw_end))
+    """, (meter_start, raw_end))
+    readings = {
+        "import_total_kwh": meter_today(p1, ("import_low_kwh", "import_high_kwh"),
+                                        "measured_at_utc", midnight, raw_end, 10, 2),
+        "gas_m3": meter_today(p1, ("gas_m3",), "gas_measured_at_utc", midnight, raw_end, 15, 15),
+        "water_liters": water_today(water, midnight, raw_end),
+        "pv_generated_kwh": (number(solar_today[0]["generated_kwh"]), False) if solar_today else (None, False),
+    }
+    today_usage = {
+        **{key: value for key, (value, _) in readings.items()},
+        "estimated": [key for key, (_, estimated) in readings.items() if estimated],
+        "pv_at_utc": utc_iso(solar_today[0]["measured_at_utc"]) if solar_today else None,
+    }
+    p1 = [row for row in p1 if row["measured_at_utc"] >= raw_start]
+    water = [row for row in water if row["measured_at_utc"] >= raw_start]
     latest_p1 = p1[-1] if p1 else None
     latest_pv = pv_power[-1] if pv_power else None
     latest_water = water[-1] if water else None
@@ -223,6 +289,7 @@ def snapshot(connection, now=None):
         "generated_at_utc": now.isoformat(timespec="seconds").replace("+00:00", "Z"),
         "timezone": "Europe/Amsterdam", "today": local_today.isoformat(),
         "current": current,
+        "today_usage": today_usage,
         "days": slots(daily_rows, first_day, yesterday, "usage_date", lambda day: day + timedelta(days=1)),
         "months": months,
         "years": annual(months, local_today.year),
