@@ -390,6 +390,79 @@ def save_rule(connection, form, actor):
           rule["band_until"], latest["revision"] + 1, actor[:80], rule["notes"]))
 
 
+def editable_rule(connection, rule_id, lock=False):
+    row = one(connection, """
+        SELECT r.*, s.source_name, s.commodity, c.valid_until AS contract_until
+        FROM tariff_rule r JOIN tariff_source s ON s.id=r.tariff_source_id
+        LEFT JOIN contract c ON c.id=s.contract_id
+        WHERE r.id=%s
+    """ + (" FOR UPDATE" if lock else ""), (rule_id,))
+    if not row or row["status"] != "active":
+        raise InputError("Dit tarief is inmiddels gewijzigd of ingetrokken. Open het overzicht opnieuw.")
+    return row
+
+
+def vat_fraction(form):
+    """Translate a field explicitly labelled as a percentage, including 1% and 0%."""
+    percent = amount(pick(form, "vat_rate"), "Btw-percentage")
+    if not 0 <= percent <= 100:
+        raise InputError("Vul een btw-percentage tussen 0 en 100 in.")
+    return format((percent / 100).normalize(), "f")
+
+
+def revision_form(old, form, successor):
+    """Only price and VAT are editable. A successor splits the selected period.
+
+    >>> old = dict(tariff_source_id=7, code="water_vast", component="fixed_supply",
+    ...            flow="none", register_code="all", basis="per_year", notes=None,
+    ...            valid_from=date(2027, 1, 1), valid_until=date(2028, 1, 1),
+    ...            band_quantity=None, band_from=None, band_until=None)
+    >>> form = dict(amount_eur="109,46", includes_vat="1", vat_rate="9", source_id="99",
+    ...             valid_from="2027-07-01", original_end="2028-01-01", basis="per_day")
+    >>> corrected = rule_form(revision_form(old, form, False))
+    >>> corrected["source_id"], corrected["basis"], corrected["valid_from"]
+    (7, 'per_year', datetime.date(2027, 1, 1))
+    >>> effective_amount(corrected)
+    Decimal('109.46')
+    >>> new = rule_form(revision_form(old, dict(form, includes_vat="0", amount_eur="100,42"), True))
+    >>> new["valid_from"], new["valid_until"], effective_amount(new)
+    (datetime.date(2027, 7, 1), datetime.date(2028, 1, 1), Decimal('109.4578'))
+    >>> for invalid in ("2027-01-01", "2028-01-01"):
+    ...     try:
+    ...         revision_form(old, dict(form, valid_from=invalid), True)
+    ...     except InputError:
+    ...         continue
+    ...     raise AssertionError(invalid)
+    """
+    start = old["valid_from"]
+    end = old["valid_until"]
+    if pick(form, "original_end") != str(end or ""):
+        raise InputError("De periode is inmiddels gewijzigd. Open het overzicht opnieuw.")
+    if successor:
+        start = iso_date(pick(form, "valid_from"), "Ingangsdatum")
+        if start <= old["valid_from"]:
+            raise InputError("Kies een latere ingangsdatum. Gebruik Wijzigen voor een correctie.")
+        if end and start >= end:
+            raise InputError("De nieuwe datum valt buiten deze periode. Kies het volgende tarief.")
+    # Rebuild the protected fields from the locked database row, never from the browser.
+    result = {key: str(old[key]) if old[key] is not None else "" for key in
+              ("code", "component", "flow", "register_code", "basis", "band_quantity",
+               "band_from", "band_until", "notes")}
+    result.update(source_id=str(old["tariff_source_id"]), valid_from=start.isoformat(),
+                  valid_until=str(end or ""), amount_eur=pick(form, "amount_eur"),
+                  includes_vat=pick(form, "includes_vat"),
+                  vat_rate=vat_fraction(form))
+    return result
+
+
+def revise_rule(connection, form, actor, successor):
+    old = editable_rule(connection, positive_id(pick(form, "id"), "Tariefregel"), lock=True)
+    values = revision_form(old, form, successor)
+    rule_id = save_rule(connection, values, actor)
+    activate_rule(connection, rule_id)
+    return old["commodity"]
+
+
 def activate_rule(connection, rule_id):
     rule = one(connection, "SELECT * FROM tariff_rule WHERE id=%s FOR UPDATE",
                (rule_id,))

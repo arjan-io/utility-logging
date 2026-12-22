@@ -60,7 +60,7 @@ def prepared(form):
                 component=component, flow=flow, register_code=register,
                 basis=basis, amount_eur=db.pick(form, "amount_eur"),
                 includes_vat="0" if key.startswith("terugleververgoeding") else db.pick(form, "includes_vat"),
-                vat_rate="0" if key.startswith("terugleververgoeding") else db.pick(form, "vat_rate"),
+                vat_rate="0" if key.startswith("terugleververgoeding") else db.vat_fraction(form),
                 valid_from=db.pick(form, "valid_from"),
                 valid_until=db.pick(form, "valid_until"),
                 band_quantity="settlement_export_kwh" if lower else "",
@@ -129,20 +129,28 @@ def page(connection, csrf, selected="", message="", commodity=""):
                 row["id"], esc(row["source_name"]),
                 " · contract vanaf " if row["contract_from"] else "",
                 esc(row["contract_from"])) for row in sources)
+        if commodity == "water" and len(sources) == 1:
+            choices = '<option value="{}">{}</option>'.format(
+                sources[0]["id"], esc(sources[0]["source_name"]))
         units = ('<select id="basis" name="basis">'
                  '<option value="per_month">per maand</option>'
                  '<option value="per_day">per dag</option>'
-                 '<option value="per_year">per jaar</option></select>'
+                 '<option value="per_year"{}>per jaar</option></select>'.format(
+                     ' selected' if selected == "water_vast" else '')
                  if basis == "fixed" else '<strong>{}</strong>'.format(
                      {"per_kwh": "per kWh", "per_m3": "per m³", "per_month": "per maand"}[basis]))
         vat = ('' if selected.startswith("terugleververgoeding") else
                '<div class="field"><label for="incl">Bedrag op kaart</label><select id="incl" name="includes_vat">'
                '<option value="1"{}>inclusief btw</option><option value="0"{}>exclusief btw</option></select></div>'
                '<div class="field"><label for="vat">Btw-percentage</label>'
-               '<input id="vat" name="vat_rate" value="{}" inputmode="decimal"></div>').format(
+               '<input id="vat" name="vat_rate" value="{}" inputmode="decimal" required></div>').format(
                    '' if commodity == "water" else ' selected',
                    ' selected' if commodity == "water" else '',
                    '9' if commodity == "water" else '21')
+        if commodity == "water":
+            vat += ('<p class="hint">Neem één bedrag van de tariefkaart over. '
+                    'Kies inclusief btw als de btw al in dat bedrag zit. '
+                    'Alleen bij exclusief btw tellen we het ingevulde percentage erbij op.</p>')
         band = ('' if selected != "terugleverkosten" else
                 '<fieldset><legend>Terugleverband, als die op je tariefkaart staat</legend>'
                 '<p>Voor 751 t/m 1000 kWh: vanaf 751, tot 1001. Laat beide velden leeg als er geen band is.</p><div class="grid">'

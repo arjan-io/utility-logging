@@ -144,8 +144,9 @@ def page(connection, message=""):
                r.basis, r.amount_eur, r.includes_vat, r.vat_rate,
                r.valid_from, r.valid_until, r.status, r.band_quantity,
                r.band_from, r.band_until, r.notes, s.commodity, s.source_kind,
-               s.source_name
+               s.source_name, c.valid_until AS contract_until
         FROM tariff_rule r JOIN tariff_source s ON s.id=r.tariff_source_id
+        LEFT JOIN contract c ON c.id=s.contract_id
         ORDER BY r.valid_from DESC, r.id DESC LIMIT 200
     """)
     today = datetime.now(ZoneInfo("Europe/Amsterdam")).date()
@@ -198,8 +199,8 @@ def page(connection, message=""):
         for row in contracts if row["commodity"] == "electricity")
     rule_rows = []
     for row in rules:
-        daily = logic.daily_equivalent(row["amount_eur"], row["basis"], today)
-        daily_text = "" if daily is None else " (≈ €{:.5f}/dag)".format(daily)
+        daily = logic.daily_equivalent(logic.effective_amount(row), row["basis"], row["valid_from"])
+        daily_text = "" if daily is None else "<small>≈ €{:.5f}/dag incl. btw</small>".format(daily)
         vat_text = ("incl. btw" if row["includes_vat"] else
                     "excl. btw; {}%".format(
                         format((row["vat_rate"] * 100).normalize(), "f")))
@@ -209,6 +210,7 @@ def page(connection, message=""):
                 esc(row["band_quantity"]), esc(row["band_from"]),
                 " tot {}".format(esc(row["band_until"])) if row["band_until"] else "")
         action = ""
+        status_label = tariff_overview.status_label(row, today)
         if row["status"] == "draft":
             action = ('<form method="post" action="/activate">{}'
                       '<input type="hidden" name="id" value="{}">'
@@ -217,16 +219,11 @@ def page(connection, message=""):
                       '<input type="hidden" name="id" value="{}">'
                       '<button class="muted">Concept verwerpen</button></form>').format(
                           csrf_field(), row["id"], csrf_field(), row["id"])
-        elif row["status"] == "active":
-            action = '<a href="/withdraw?id={}">Intrekken</a>'.format(row["id"])
-        status_label = ("verworpen concept" if row["status"] == "superseded"
-                        and (row["notes"] or "").startswith("[verworpen]") else
-                        "ingetrokken" if row["status"] == "superseded"
-                        and (row["notes"] or "").startswith("[ingetrokken]") else
-                        row["status"])
-        row_style = ("inactive" if status_label in ("verworpen concept", "ingetrokken")
-                     else "tariff-active" if row["status"] == "active"
-                     else "tariff-draft" if row["status"] == "draft" else "")
+        elif status_label in ("Actief", "Toekomstig"):
+            action = tariff_overview.actions_for(row["id"])
+        row_style = {"Verworpen": "inactive", "Ingetrokken": "inactive",
+                     "Actief": "tariff-active", "Toekomstig": "tariff-future",
+                     "Concept": "tariff-draft"}.get(status_label, "")
         row_class = ' class="{}"'.format(row_style) if row_style else ""
         rule_rows.append(
             "<tr{}><td>{} · {} · {}</td><td>{}<small>{} · {} · {}{}</small></td>"
@@ -255,6 +252,7 @@ button{{background:#08736f;color:white;border:0;border-radius:6px;padding:.6rem 
 .muted{{background:#687b83}}td form{{display:inline-block;margin:0 .35rem .35rem 0}}
 table{{border-collapse:collapse;width:100%}}td,th{{border-bottom:1px solid #d9e1e5;padding:.6rem;text-align:left;vertical-align:top}}
 .tariff-active td{{background:#edf7ef}}
+.tariff-future td{{background:#eef6ff}}
 .tariff-draft td{{background:#fff7da}}
 .inactive td{{background:#ffe1e3}}
 .scroll{{overflow-x:auto}}small{{display:block;color:#586c78}}.notice{{background:#e7f4ec;padding:.8rem;border-radius:6px}}
@@ -356,7 +354,7 @@ teruglevering, vul ook de band in; die wordt pas bij de afrekening bepaald.</p>
 <div class="field"><label for="rule-amount">Bedrag in euro</label><input id="rule-amount" name="amount_eur" inputmode="decimal" placeholder="0,15010" required><small>Een vergoeding of belastingkorting voer je negatief in.</small></div>
 <div class="field"><label for="rule-basis">Waarvoor geldt dat bedrag?</label><select id="rule-basis" name="basis">{bases}</select></div>
 <div class="field"><label for="rule-vat">Is het ingevulde bedrag inclusief btw?</label><select id="rule-vat" name="includes_vat"><option value="1">Ja, inclusief btw</option><option value="0">Nee, exclusief btw</option></select></div>
-<div class="field"><label for="rule-vat-rate">Btw-percentage</label><input id="rule-vat-rate" name="vat_rate" value="21" inputmode="decimal"><small>Bijvoorbeeld 21. Bij een bedrag zonder btw: 0.</small></div>
+<div class="field"><label for="rule-vat-rate">Btw-percentage</label><input id="rule-vat-rate" name="vat_rate" value="21" inputmode="decimal" required><small>Bijvoorbeeld 21. Bij een bedrag zonder btw: 0.</small></div>
 <div class="field"><label for="rule-start">Ingangsdatum van dit bedrag</label><input id="rule-start" name="valid_from" type="date" required></div>
 <div class="field"><label for="rule-end">Einddatum (meestal leeg)</label><input id="rule-end" name="valid_until" type="date"></div></div>
 <details><summary>Alleen voor verbruiksbanden of extra toelichting</summary>
@@ -368,8 +366,7 @@ teruglevering, vul ook de band in; die wordt pas bij de afrekening bepaald.</p>
 <div class="field"><label for="rule-notes">Toelichting</label><input id="rule-notes" name="notes" maxlength="255"></div></div></details>
 <button>Tarief als concept opslaan</button></form></section></details>
 <section><h2>Opgeslagen tariefregels</h2><p class="hint">Controleer bron, bedrag, btw, richting, telwerk, eenheid en datum voordat je activeert.
-Een concept kun je verwerpen; het telt dan niet mee. Een verkeerd ingevoerd actief tarief
-kun je intrekken en opnieuw invoeren. Ingetrokken regels blijven zichtbaar voor de historie.</p>
+Een concept kun je verwerpen; het telt dan niet mee. Kies Wijzigen voor een correctie en Nieuw tarief voor een latere prijs. Intrekken maakt de hele regel ongeldig.</p>
 <div class="scroll"><table><tr><th>Bron</th><th>Onderdeel</th><th>Bedrag</th><th>Periode</th><th>Status</th><th></th></tr>{rules}</table></div></section>
 </main></html>""".format(
         message='<p class="notice">{}</p>'.format(esc(message)) if message else "",
@@ -406,7 +403,7 @@ button{{background:#9f352b;color:white;border:0;border-radius:6px;padding:.7rem 
 <div class="card"><strong>{source}</strong><p>{code}: €{amount} {basis}<br>
 Vanaf {start} tot {end}</p></div>
 <p>Dit tarief telt daarna niet meer mee. De regel blijft zichtbaar in de historie.
-Voer het juiste tarief daarna opnieuw in.</p>
+Een vorig tarief wordt niet automatisch verlengd. Gebruik Wijzigen als alleen het bedrag of de btw verkeerd is.</p>
 <form method="post" action="/withdraw">{csrf}
 <input type="hidden" name="id" value="{id}">
 <input type="hidden" name="return_to" value="{back}">
@@ -461,7 +458,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         path = urlsplit(self.path).path
         if path not in ("/", "/stroom", "/gas", "/water", "/archief",
-                        "/setup", "/advances", "/nota", "/new", "/withdraw"):
+                        "/setup", "/advances", "/nota", "/new", "/withdraw", "/edit", "/successor"):
             self.send_error(HTTPStatus.NOT_FOUND)
             return
         connection = None
@@ -492,6 +489,9 @@ class Handler(BaseHTTPRequestHandler):
                 rendered = advance_admin.page(connection, TOKEN, notice)
             elif path == "/nota":
                 rendered = nota.page(connection)
+            elif path in ("/edit", "/successor"):
+                rule = logic.editable_rule(connection, logic.positive_id(query.get("id", [""])[0], "Tariefregel"))
+                rendered = tariff_overview.revision_page(rule, TOKEN, path == "/successor")
             elif path == "/withdraw":
                 rendered = withdrawal_page(
                     connection, logic.positive_id(query.get("id", [""])[0], "Tariefregel"))
@@ -518,7 +518,7 @@ class Handler(BaseHTTPRequestHandler):
         path = urlsplit(self.path).path
         if path not in ("/contract", "/settlement", "/source", "/rule",
                         "/export-excess", "/feedin-fixed", "/activate", "/discard",
-                        "/advance", "/advance-due", "/advance-void", "/new", "/withdraw"):
+                        "/advance", "/advance-due", "/advance-void", "/new", "/withdraw", "/edit", "/successor"):
             self.send_error(HTTPStatus.NOT_FOUND)
             return
         if self.headers.get("Content-Type", "").split(";", 1)[0] != "application/x-www-form-urlencoded":
@@ -545,6 +545,7 @@ class Handler(BaseHTTPRequestHandler):
                     logic.save_source(connection, form)
                     message = "Tariefbron opgeslagen."
                 elif path == "/rule":
+                    form["vat_rate"] = logic.vat_fraction(form)
                     logic.save_rule(connection, form, os.environ["TARIFF_ADMIN_USER"])
                     message = "Concept opgeslagen. Controleer en activeer het hieronder."
                 elif path == "/export-excess":
@@ -572,11 +573,17 @@ class Handler(BaseHTTPRequestHandler):
                 elif path == "/activate":
                     logic.activate_rule(connection, logic.positive_id(form.get("id", ""), "Tariefregel"))
                     message = "Tariefregel geactiveerd; een vorig tarief voor hetzelfde onderdeel is zo nodig afgesloten."
+                elif path in ("/edit", "/successor"):
+                    commodity = logic.revise_rule(connection, form, os.environ["TARIFF_ADMIN_USER"],
+                                                  path == "/successor")
+                    form["return_to"] = tariff_overview.PATHS[commodity]
+                    message = ("Nieuw tarief opgeslagen. Het vorige tarief is automatisch begrensd."
+                               if path == "/successor" else "Correctie opgeslagen. De vorige invoer staat in het archief.")
                 elif path == "/withdraw":
                     if form.get("confirm") != "1":
                         raise logic.InputError("Bevestig dat je dit tarief wilt intrekken")
                     logic.withdraw_rule(connection, logic.positive_id(form.get("id", ""), "Tariefregel"))
-                    message = "Tarief ingetrokken; voer de juiste regel opnieuw in."
+                    message = "Tarief ingetrokken. Controleer of de periode nog gedekt is."
                 else:
                     logic.discard_rule(connection, logic.positive_id(form.get("id", ""), "Tariefregel"))
                     message = "Concept verworpen; het telt niet mee in de berekeningen."
