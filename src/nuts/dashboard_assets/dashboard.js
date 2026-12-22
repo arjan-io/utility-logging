@@ -69,8 +69,7 @@ function linePath(points, smooth) {
 function chart(target, title, rows, series, options = {}) {
   const host = document.getElementById(target);
   host.replaceChildren();
-  const width = options.overview && rows.length !== 31 ? 540 : 760;
-  const height = options.overview && rows.length !== 31 ? 184 : 230;
+  const width = 760, height = 230;
   const left = 48, right = 17, top = 14, bottom = 35;
   const plotWidth = width - left - right, plotHeight = height - top - bottom;
   const barSeries = series.filter(item => item.type !== 'spline' && options.mode !== 'line');
@@ -94,10 +93,7 @@ function chart(target, title, rows, series, options = {}) {
   const maximum = Math.max(0.01, ...values) * 1.12;
   const y = value => top + plotHeight - value / maximum * plotHeight;
   const x = index => left + (index + 0.5) * plotWidth / rows.length;
-  const labelAt = index => options.week
-    ? new Date(rows[index].date + 'T12:00:00').toLocaleDateString('nl-NL', {weekday: 'short'})
-    : options.time ? localTime(rows[index].time_utc)
-    : options.overview && options.month ? monthLabel(rows[index].date)
+  const labelAt = index => options.time ? localTime(rows[index].time_utc)
     : options.year ? rows[index].date.slice(0, 4)
     : options.month ? rows[index].date.slice(0, 7)
     : options.compare ? monthLabel(rows[index].date)
@@ -117,7 +113,7 @@ function chart(target, title, rows, series, options = {}) {
     label.textContent = valueText(maximum * (4 - index) / 4, options.digits ?? 1);
     svg.append(label);
   }
-  const every = options.overview && options.month ? 1 : Math.max(1, Math.ceil(rows.length / (options.compare ? 12 : 7)));
+  const every = Math.max(1, Math.ceil(rows.length / (options.compare ? 12 : 7)));
   rows.forEach((row, index) => {
     if (index % every !== 0 && index !== rows.length - 1) return;
     const label = svgNode('text', {
@@ -151,8 +147,7 @@ function chart(target, title, rows, series, options = {}) {
         class: `chart-bar ${quality === 'estimated' ? 'estimated' : ''}`,
       });
       const tooltip = svgNode('title');
-      const periodLabel = options.overview ? (options.month ? row.date.slice(0, 7) : dateLabel(row.date)) : labelAt(index);
-      tooltip.textContent = `${periodLabel} · ${item.label}: ${valueText(value, 3)} ${options.unit || ''}${quality === 'estimated' ? ' · benaderde waarde' : ''}`;
+      tooltip.textContent = `${labelAt(index)} · ${item.label}: ${valueText(value, 3)} ${options.unit || ''}${quality === 'estimated' ? ' · benaderde waarde' : ''}`;
       rect.append(tooltip);
       svg.append(rect);
       if (options.showBarValues !== false && value > 0 &&
@@ -215,7 +210,6 @@ function chart(target, title, rows, series, options = {}) {
     });
     finish();
   });
-  if (options.overview) return;
   const legend = document.createElement('div');
   legend.className = 'legend';
   series.forEach(item => {
@@ -361,75 +355,151 @@ function makeCharts(data) {
   });
 }
 
-let overviewData;
-let period = 7;
+const HOUR = 3600000;
+const dayPanels = [
+  ['stroom', 'Stroom', 'import_total_kwh', 'kWh', [
+    ['import_w', 'Afname', COLORS.electricityHigh], ['export_w', 'Teruglevering', COLORS.pv],
+  ]],
+  ['zon', 'Zonnepanelen', 'pv_generated_kwh', 'kWh', [['pv_w', 'Opwek', COLORS.pv]]],
+  ['gas', 'Gas', 'gas_m3', 'm³', [['gas', 'Gas', COLORS.gas]]],
+  ['water', 'Water', 'water_liters', 'liter', [['water', 'Water', COLORS.water]]],
+];
 
-function renderHistory() {
-  const data = overviewData;
-  if (!data) return;
-  const month = period === 12;
-  const rows = (month ? data.months : data.days).slice(-period);
+function dayPlot(data, title, series, unit) {
+  const day = data.day_chart;
+  const start = Date.parse(day.start), end = Date.parse(day.end);
+  const now = Date.parse(data.generated_at_utc);
+  const left = 72, right = 554, bottom = 158, top = 26;
+  const x = t => left + (t - start) / (end - start) * (right - left);
+  const values = series.flatMap(([key]) => day[key].map(row => row.value)).filter(Number.isFinite);
+  const peak = Math.max(...values, unit === 'm³' ? 0.04 : 4);
+  const magnitude = 10 ** Math.floor(Math.log10(peak / 4));
+  const step = Math.ceil(peak / 4 / magnitude) * magnitude;
+  const y = v => bottom - v / (4 * step) * (bottom - top);
+  const svg = svgNode('svg', {viewBox: '0 0 574 190', role: 'img', 'aria-label': title + ' vandaag in ' + unit});
+  function label(px, py, text, anchor = 'middle', cls = 'axis') {
+    const node = svgNode('text', {x: px, y: py, 'text-anchor': anchor, class: cls});
+    node.textContent = text;
+    svg.append(node);
+  }
+  for (let i = 0; i <= 4; i++) {
+    const py = y(step * i);
+    svg.append(svgNode('line', {x1: left, x2: right, y1: py, y2: py, class: 'gridline'}));
+    label(left - 7, py + 4, valueText(step * i, 2) + ' ' + unit, 'end');
+  }
+  // Walk elapsed hours so both Dutch clock changes keep the correct positions.
+  for (let time = start; time < end; time += HOUR) {
+    const hour = localTime(time).slice(0, 2);
+    if (Number(hour) % 3 === 0) label(x(time), 179, hour);
+  }
+  label(right, 179, '24');
+  for (const [key, name, color] of series) {
+    let points = [];
+    function finish() {
+      if (!points.length) return;
+      const d = linePath(points, false);
+      svg.append(svgNode('path', {d: d + ' L ' + points.at(-1)[0] + ' ' + bottom +
+        ' L ' + points[0][0] + ' ' + bottom + ' Z', fill: color, opacity: .11}));
+      svg.append(svgNode('path', {d, stroke: color, class: 'chart-line'}));
+      points = [];
+    }
+    for (const row of day[key]) {
+      const t = Date.parse(row.time_utc), v = row.value;
+      if (t > now || !Number.isFinite(v)) { finish(); continue; }
+      const px = x(t), py = y(v);
+      let mark;
+      if (unit === 'W') {
+        points.push([px, py]);
+        mark = svgNode('circle', {cx: px, cy: py, r: 2, fill: color});
+      } else {
+        const width = x(Math.min(now, t + HOUR)) - px;
+        if (width <= 0) continue;
+        mark = svgNode('rect', {x: px + width * .1, y: py, width: width * .8,
+          height: bottom - py, fill: color, rx: 1});
+        if (v === peak && width > 14 && v > 0) {
+          label(px + width / 2, py - 4, valueText(v, 2), 'middle', 'peak');
+        }
+      }
+      const tip = svgNode('title');
+      tip.textContent = localTime(t) + ' · ' + name + ' ' + valueText(v, 3) + ' ' + unit;
+      mark.append(tip);
+      svg.append(mark);
+    }
+    finish();
+  }
+  if (!values.length) label((left + right) / 2, 94, 'Nog geen metingen');
+  svg.append(svgNode('line', {x1: x(now), x2: x(now), y1: top - 4, y2: bottom,
+    stroke: '#006c73', 'stroke-width': 1.7, 'stroke-dasharray': '3 3'}));
+  label(Math.min(right - 4, x(now)), 15, localTime(now), 'middle', 'clock');
+  return svg;
+}
+
+function renderToday(data) {
   const today = data.today_usage;
   const host = document.getElementById('overview-charts');
-  host.replaceChildren();
-  const metrics = [
-    ['stroom', 'Stroomafname', 'import_total_kwh', 'kWh', [
-      {key: 'import_low_kwh', label: 'Dal', quality: 'electricity_quality', color: COLORS.electricityLow},
-      {key: 'import_high_kwh', label: 'Normaal', quality: 'electricity_quality', color: COLORS.electricityHigh},
-    ]],
-    ['zon', 'Zonnepanelen', 'pv_generated_kwh', 'kWh', [
-      {key: 'pv_generated_kwh', label: 'Opwek', quality: 'pv_quality', color: COLORS.pv},
-    ]],
-    ['gas', 'Gas', 'gas_m3', 'm³', [
-      {key: 'gas_m3', label: 'Gas', quality: 'gas_quality', color: COLORS.gas},
-    ]],
-    ['water', 'Water', 'water_liters', 'liter', [
-      {key: 'water_liters', label: 'Water', quality: 'water_quality', color: COLORS.water},
-    ]],
-  ];
-  for (const [tab, title, key, unit, series] of metrics) {
-    const card = document.createElement('article');
-    card.className = 'panel';
-    const heading = document.createElement('div');
-    heading.className = 'overview-title';
-    const button = document.createElement('button');
-    button.textContent = title;
-    button.onclick = () => document.querySelector('[data-tab="' + tab + '"]').click();
-    const summary = document.createElement('span');
+  for (const [tab, title, key, unit, series] of dayPanels) {
+    let plot = document.getElementById('overview-' + tab);
+    if (!plot) {
+      const card = document.createElement('article');
+      card.className = 'panel';
+      const heading = document.createElement('div');
+      heading.className = 'overview-title';
+      const button = document.createElement('button');
+      button.textContent = title;
+      button.onclick = () => document.querySelector('[data-tab="' + tab + '"]').click();
+      const summary = document.createElement('span');
+      summary.id = 'today-' + tab;
+      heading.append(button, summary);
+      plot = document.createElement('div');
+      plot.id = 'overview-' + tab;
+      plot.className = 'chart';
+      plot.onclick = () => button.click();
+      card.append(heading, plot);
+      if (series.length > 1) {
+        const legend = document.createElement('div');
+        legend.className = 'legend';
+        for (const [, name, color] of series) {
+          const entry = document.createElement('span');
+          entry.style.setProperty('--color', color);
+          entry.textContent = name;
+          legend.append(entry);
+        }
+        card.append(legend);
+      }
+      host.append(card);
+    }
+    const summary = document.getElementById('today-' + tab);
     const value = document.createElement('strong');
     value.textContent = today[key] == null ? '—' :
       (today.estimated.includes(key) ? '≈ ' : '') + valueText(today[key], unit === 'liter' ? 0 : 1) + ' ' + unit;
-    summary.append(value, ' vandaag');
+    summary.replaceChildren(value, ' vandaag');
     if (tab === 'zon' && today.pv_at_utc) summary.append(' · ' + localTime(today.pv_at_utc));
-    heading.append(button, summary);
-    const plot = document.createElement('div');
-    plot.id = 'overview-' + tab;
-    plot.className = period === 7 ? 'chart' : 'chart dense';
-    plot.onclick = () => button.click();
-    card.append(heading, plot);
-    host.append(card);
-    const observations = tab === 'water' ? rows.map(row => ({...row,
-      water_liters: row.water_m3 == null ? null : row.water_m3 * 1000})) : rows;
-    chart(plot.id, title + ' (' + unit + ')', observations, series, {
-      mode: series.length > 1 ? 'stacked' : 'column', overview: true,
-      unit, week: period === 7, month, digits: unit === 'liter' ? 0 : 1,
-      barDigits: month ? 0 : undefined,
-    });
+    plot.replaceChildren(dayPlot(data, title, series, unit === 'kWh' ? 'W' : unit === 'liter' ? 'l' : unit));
   }
 }
 
-document.querySelectorAll('.periods button').forEach(button => {
-  button.onclick = () => {
-    period = Number(button.dataset.period);
-    document.querySelectorAll('.periods button').forEach(item =>
-      item.setAttribute('aria-pressed', String(item === button)));
-    renderHistory();
-  };
-});
+function renderCosts(data) {
+  const body = document.getElementById('cost-rows');
+  body.replaceChildren();
+  for (const [date, name] of [[data.today, 'Vandaag'], [data.days.at(-1).date, 'Gisteren']]) {
+    const costs = data.costs[date] || {};
+    const values = ['electricity', 'gas', 'water'].map(key => costs[key]?.total_eur);
+    values.push(values.every(Number.isFinite) ? values.reduce((a, b) => a + b, 0) : null);
+    const row = document.createElement('tr');
+    const header = document.createElement('th');
+    header.scope = 'row';
+    header.textContent = name;
+    row.append(header);
+    for (const amount of values) {
+      const cell = document.createElement('td');
+      cell.textContent = euro(amount);
+      row.append(cell);
+    }
+    body.append(row);
+  }
+}
 
-function makeOverview(data) {
-  overviewData = data;
-  const current = data.current;
+function renderCurrent(current) {
   const watts = value => value == null ? '—' : valueText(value, 0) + ' W';
   const rate = (value, unit) => value == null ? '—' :
     new Intl.NumberFormat('nl-NL', {minimumFractionDigits: 2, maximumFractionDigits: 2}).format(value) + ' ' + unit;
@@ -443,22 +513,6 @@ function makeOverview(data) {
   document.getElementById('grid-label').textContent = net < 0 ? 'Teruglevering' : net > 0 ? 'Netafname' : 'Net';
   document.getElementById('solar-arrow').className = current.pv_w > 0 ? 'sending' : '';
   document.getElementById('grid-arrow').className = net < 0 ? 'sending' : net > 0 ? 'receiving' : '';
-  renderHistory();
-
-  const costs = data.costs[data.days.at(-1).date] || {};
-  const items = [['Stroom', costs.electricity?.total_eur], ['Gas', costs.gas?.total_eur],
-    ['Water', costs.water?.total_eur]];
-  const complete = items.every(([, amount]) => Number.isFinite(amount));
-  items.push(['Totaal', complete ? items.reduce((sum, [, amount]) => sum + amount, 0) : null]);
-  const list = document.getElementById('cost-cards');
-  list.replaceChildren();
-  for (const [name, amount] of items) {
-    const item = document.createElement('div');
-    const price = document.createElement('strong');
-    price.textContent = euro(amount);
-    item.append(name, price);
-    list.append(item);
-  }
 }
 
 function notaHref(page, port) {
@@ -468,27 +522,80 @@ function notaHref(page, port) {
   return url.href;
 }
 
-async function refresh() {
+const liveInterval = 30000, dayInterval = 60000, historyInterval = 900000;
+let timer, pending, lastDay = 0, lastHistory = 0, shownDate;
+const onToday = () => document.getElementById('actueel').classList.contains('active');
+
+async function refresh(force = false) {
+  clearTimeout(timer);
+  if (document.hidden) return;
+  if (pending) {
+    if (!force) return;
+    pending.abort();
+  }
+  const request = new AbortController();
+  pending = request;
+  const timeout = setTimeout(() => request.abort(), 25000);
   const message = document.getElementById('message');
-  message.textContent = '';
-  try {
-    const response = await fetch('/api/dashboard', {cache: 'no-store'});
+  const updated = document.getElementById('updated');
+  async function load(path) {
+    const response = await fetch(path, {cache: 'no-store', signal: request.signal});
     if (!response.ok) throw Error('Server tijdelijk niet beschikbaar');
-    const data = await response.json();
-    document.querySelector('.nota-link').href = notaHref(location, data.nota_port);
-    makeOverview(data);
-    makeCharts(data);
-    document.getElementById('updated').textContent = 'Bijgewerkt ' + localStamp(data.generated_at_utc);
+    return response.json();
+  }
+  try {
+    const historyDue = force || Date.now() - lastHistory >= historyInterval;
+    const full = historyDue || !shownDate || Date.now() - lastDay >= dayInterval;
+    let data = await load(full ? '/api/dashboard' : '/api/live');
+    if (!full && shownDate !== data.today) data = await load('/api/dashboard');
+    if (pending !== request) return;
+    renderCurrent(data.current);
+    if (data.day_chart) {
+      document.querySelector('.nota-link').href = notaHref(location, data.nota_port);
+      renderToday(data);
+      renderCosts(data);
+      lastDay = Date.now();
+      if (historyDue || data.today !== shownDate) {
+        makeCharts(data);
+        lastHistory = lastDay;
+      }
+      shownDate = data.today;
+    }
+    message.textContent = '';
+    updated.textContent = 'Bijgewerkt ' + localTime(data.generated_at_utc);
+    updated.classList.add('online');
   } catch (error) {
-    message.textContent = 'De gegevens konden niet worden geladen. Probeer Vernieuwen opnieuw.';
+    if (pending !== request) return;
+    updated.classList.remove('online');
+    message.textContent = 'Bijwerken mislukt. We proberen het over 30 seconden opnieuw.';
     console.error(error);
+  } finally {
+    clearTimeout(timeout);
+    if (pending === request) {
+      pending = null;
+      if (!document.hidden) {
+        const delay = onToday() || message.textContent ? liveInterval : historyInterval;
+        timer = setTimeout(() => refresh(), delay);
+      }
+    }
   }
 }
+
 document.querySelectorAll('.tabs button').forEach(button => button.addEventListener('click', () => {
   document.querySelectorAll('.tabs button').forEach(item =>
     item.classList.toggle('active', item === button));
   document.querySelectorAll('.tab-panel').forEach(panel =>
     panel.classList.toggle('active', panel.id === button.dataset.tab));
+  document.querySelector('.intro h1').textContent = onToday() ? 'Actueel' : 'Inzicht in je verbruik';
+  document.querySelector('.intro p:last-child').textContent = onToday()
+    ? 'Je verbruik en opwek sinds middernacht.' : 'Actuele metingen en de bewaarde historie op één plek.';
+  if (onToday()) refresh();
 }));
-document.getElementById('refresh').addEventListener('click', refresh);
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) return refresh(true);
+  clearTimeout(timer);
+  pending?.abort();
+  pending = null;
+});
+document.getElementById('refresh').addEventListener('click', () => refresh(true));
 refresh();

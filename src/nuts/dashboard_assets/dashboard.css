@@ -14,10 +14,10 @@
 .card .value.gas-reading:not(.missing){color:#000}
 .chart .bar-total{fill:var(--ink);font-size:11px;font-weight:800;paint-order:stroke;stroke:#fff;stroke-width:3px;pointer-events:none}
 
-/* Overzicht */
+/* Actueel */
 .live-row{display:grid;grid-template-columns:3fr 1fr 1fr;gap:18px}
 .live-row .panel{padding:18px}
-.yesterday{padding:18px 24px}
+.day-costs{padding:18px 24px}
 .rate-panel .source{justify-content:flex-start;padding:8px 0}
 .gas-rate svg{stroke:#9b6800;fill:#ffdc00}
 .water-rate svg{stroke:#1274d6;fill:#d7efff}
@@ -33,27 +33,15 @@
 .overview-heading,.overview-title{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .overview-heading{margin:22px 0 14px}
 .overview-heading h2{font-size:26px}
-.periods{display:flex;border-radius:9px;overflow:hidden;border:1px solid #cbdedb}
-.periods button{background:white;border:0;padding:8px 16px;color:var(--ink);font-size:14px}
-.periods button+button{border-left:1px solid var(--line)}
-.periods button[aria-pressed=true]{background:var(--teal);color:white;font-weight:650}
-.periods button:focus-visible{outline-offset:-4px}
 #overview-charts .panel{padding:16px 20px}
 .overview-title button{border:0;background:none;color:var(--ink);font-weight:730;font-size:20px;padding:0;letter-spacing:-.025em}
 .overview-title button:hover{text-decoration:underline}
 .overview-title span{font-size:13px;color:#51686f}
 .overview-title strong{color:var(--ink);font-size:18px}
 #overview-charts .chart{min-height:0;margin-top:8px;overflow-x:auto}
-#overview-charts svg{height:auto;min-width:340px}
-#overview-charts .dense svg{min-width:540px}
+#overview-charts svg{height:auto;min-width:0}
 #overview-charts .axis{font-size:13px;fill:#445c62}
-#overview-gas .bar-value{fill:#000;stroke:none}
-.yesterday{margin-top:18px}
-#cost-cards{display:grid;grid-template-columns:repeat(4,1fr)}
-#cost-cards>div{padding-left:24px;border-left:1px solid var(--line)}
-#cost-cards>div:first-child{padding:0;border:0}
-#cost-cards strong{display:block;font-size:24px}
-#cost-cards>div:last-child strong{color:var(--teal)}
+.day-costs{margin-top:18px}
 @media(max-width:1120px){
   .source{flex-direction:column;text-align:center;gap:4px;font-size:13px}
   .source svg{width:34px}
@@ -69,18 +57,30 @@
   .live-row .eyebrow{font-size:10px;letter-spacing:.08em}
   .rate-panel .source{gap:5px}
   .rate-panel svg{width:26px}
-  .live-row .panel,.yesterday,#overview-charts .panel{padding:14px 10px}
+  .live-row .panel,.day-costs,#overview-charts .panel{padding:14px 10px}
   .flow{gap:3px;grid-template-columns:1fr 16px 1fr 16px 1fr}
   .source{font-size:clamp(10px,2.9vw,13px)}
   .source strong{font-size:clamp(15px,4vw,19px)}
   .overview-title button,.overview-title strong{font-size:16px}
-  .periods{width:100%}
-  .periods button{flex:1 0 auto;padding:8px}
-  #cost-cards{grid-template-columns:repeat(2,1fr);row-gap:12px}
-  #cost-cards>div:nth-child(odd){padding:0;border:0}
-  #overview-charts .chart:not(.dense) svg{min-width:0}
+  #overview-charts svg{min-width:0}
 }
 @media(max-width:375px){
   .rate-panel .source{flex-direction:column;text-align:center}
 }
 #overview-charts .chart svg{cursor:pointer}
+#updated.online:before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;background:#15994b;margin-right:8px}
+#overview-charts .clock{font-size:13px;font-weight:700;fill:var(--teal)}
+#overview-charts .peak{font-size:11px;font-weight:750;fill:#111;paint-order:stroke;stroke:white;stroke-width:3px}
+#overview-charts .legend{margin:0 0 0 12px;color:var(--ink)}
+.day-costs table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.day-costs th,.day-costs td{padding:7px 8px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
+.day-costs th:first-child{text-align:left}
+.day-costs td:last-child{font-weight:750;color:var(--teal)}
+.day-costs p{font-size:12px;color:#51686f;margin-top:10px}
+.day-costs{overflow-x:auto}
+#actueel .footnote{margin-top:12px}
+@media(max-width:600px){
+  .day-costs table{font-size:clamp(11px,3vw,14px)}
+  .day-costs th,.day-costs td{padding:7px 3px}
+  #overview-charts .axis,#overview-charts .clock{font-size:16px}
+}

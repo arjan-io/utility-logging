@@ -7,7 +7,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib.resources import files
 from urllib.parse import urlsplit
 
-from .dashboard_data import snapshot
+from .dashboard_data import live_snapshot, snapshot
 
 
 ASSETS = {"/": ("index.html", "text/html; charset=utf-8"),
@@ -40,11 +40,11 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = urlsplit(self.path).path
-        if path == "/api/dashboard":
+        if path in ("/api/dashboard", "/api/live"):
             try:
                 connection = database()
                 try:
-                    result = snapshot(connection)
+                    result = live_snapshot(connection) if path == "/api/live" else snapshot(connection)
                 finally:
                     connection.close()
                 result["nota_port"] = int(os.getenv("NOTA_WEB_PORT", "8766"))

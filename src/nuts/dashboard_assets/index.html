@@ -13,10 +13,10 @@
     <div class="header-actions"><span id="updated">Gegevens laden…</span><button id="refresh" type="button">Vernieuwen</button></div>
   </header>
   <main>
-    <div class="intro"><div><p class="eyebrow">MIJN HUIS</p><h1>Inzicht in je verbruik</h1><p>Actuele metingen en de bewaarde historie op één plek.</p></div><a class="nota-link" href="/nota">Bekijk verwachte nota ↗</a></div>
-    <nav class="tabs" aria-label="Onderdelen"><button class="active" data-tab="overzicht">Overzicht</button><button data-tab="stroom">Stroom</button><button data-tab="gas">Gas</button><button data-tab="water">Water</button><button data-tab="zon">Zon</button></nav>
+    <div class="intro"><div><p class="eyebrow">MIJN HUIS</p><h1>Actueel</h1><p>Je verbruik en opwek sinds middernacht.</p></div><a class="nota-link" href="/nota">Bekijk verwachte nota ↗</a></div>
+    <nav class="tabs" aria-label="Onderdelen"><button class="active" data-tab="actueel">Actueel</button><button data-tab="stroom">Stroom</button><button data-tab="gas">Gas</button><button data-tab="water">Water</button><button data-tab="zon">Zon</button></nav>
     <div id="message" role="status"></div>
-    <section id="overzicht" class="tab-panel active" aria-label="Overzicht">
+    <section id="actueel" class="tab-panel active" aria-label="Actueel">
       <div class="live-row">
         <article class="panel flow-panel">
           <h2 class="eyebrow">Actueel vermogen</h2>
@@ -52,20 +52,17 @@
           </div>
         </article>
       </div>
-      <div class="overview-heading">
-        <h2>Verbruik en opwek</h2>
-        <div class="periods" role="group" aria-label="Periode van de grafieken">
-          <button data-period="7" aria-pressed="true">7 dagen</button>
-          <button data-period="31" aria-pressed="false">31 dagen</button>
-          <button data-period="12" aria-pressed="false">12 maanden</button>
-        </div>
-      </div>
+      <div class="overview-heading"><h2>Vandaag</h2></div>
       <div id="overview-charts" class="chart-grid"></div>
-      <article class="panel yesterday">
-        <h2 class="eyebrow">Geschatte kosten gisteren</h2>
-        <div id="cost-cards"></div>
+      <article class="panel day-costs">
+        <h2 class="eyebrow" id="cost-heading">Geschatte kosten</h2>
+        <table aria-labelledby="cost-heading">
+          <thead><tr><th scope="col">Dag</th><th scope="col">Stroom</th><th scope="col">Gas</th><th scope="col">Water</th><th scope="col">Totaal</th></tr></thead>
+          <tbody id="cost-rows"></tbody>
+        </table>
+        <p>Inclusief vaste kosten voor de hele dag. De afrekening kan afwijken.</p>
       </article>
-      <p class="footnote">Vandaag telt vanaf middernacht. ≈ geeft een benadering bij ontbrekende of oudere metingen aan. De grafieken tonen afgesloten perioden.</p>
+      <p class="footnote">≈ geeft een benadering aan. De stippellijn markeert de laatste grafiekupdate. Het lopende uur is nog niet compleet.</p>
     </section>
     <section id="stroom" class="tab-panel" aria-label="Stroom"><div class="section-head"><h2>Stroom</h2><p>Afname en teruglevering, gescheiden naar normaal en dal.</p></div><div id="stroom-charts" class="chart-grid"></div></section>
     <section id="gas" class="tab-panel" aria-label="Gas"><div class="section-head"><h2>Gas</h2><p>Verbruik uit de cumulatieve gasmeterstand.</p></div><div id="gas-charts" class="chart-grid"></div></section>
