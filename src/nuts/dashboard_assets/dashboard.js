@@ -94,7 +94,7 @@ function chart(target, title, rows, series, options = {}) {
   const y = value => top + plotHeight - value / maximum * plotHeight;
   const x = index => left + (index + 0.5) * plotWidth / rows.length;
   const labelAt = index => options.time ? localTime(rows[index].time_utc)
-    : options.year ? rows[index].date.slice(0, 4)
+    : options.year ? rows[index].date.slice(0, 4) + (rows[index].annualNote ? '*' : '')
     : options.month ? rows[index].date.slice(0, 7)
     : options.compare ? monthLabel(rows[index].date)
     : dateLabel(rows[index].date);
@@ -219,6 +219,13 @@ function chart(target, title, rows, series, options = {}) {
     legend.append(entry);
   });
   host.append(legend);
+  for (const row of rows) {
+    if (!row.annualNote) continue;
+    const note = document.createElement('p');
+    note.className = 'unit';
+    note.textContent = row.annualNote;
+    host.append(note);
+  }
 }
 
 function panel(parent, title, eyebrowText, id, wide = false) {
@@ -265,17 +272,36 @@ function monthlyComparison(years, key, quality) {
   return {rows, series};
 }
 
+// Only the annual water chart attributes the full billing period to its closing year.
+const WATER_INVOICES = {
+  2025: {m3: 184, period: '19-12-2024 t/m 22-12-2025'},
+};
+
 function yearlyRows(years, keys, quality, currentMonth) {
   return years.map(year => {
     const row = {date: year.year + '-01-01'};
+    const required = year.year === Number(currentMonth.slice(0, 4))
+      ? year.months.slice(0, Number(currentMonth.slice(5, 7)) - 1) : year.months;
     for (const key of keys) {
-      const required = year.year === Number(currentMonth.slice(0, 4))
-        ? year.months.slice(0, Number(currentMonth.slice(5, 7)) - 1) : year.months;
-      row[key] = required.length && required.every(month => month[key] != null &&
-        !['unknown', 'not_collected'].includes(month[quality]))
-        ? required.reduce((sum, month) => sum + month[key], 0) : null;
+      const invoice = key === 'water_m3' && WATER_INVOICES[year.year];
+      if (invoice) {
+        row[key] = invoice.m3;
+        row.annualNote = `${year.year}* · Jaarafrekening van ${invoice.period} (${valueText(invoice.m3)} m³).`;
+        continue;
+      }
+      const usable = month => Number.isFinite(month[key]) &&
+        !['unknown', 'not_collected'].includes(month[quality]);
+      const available = required.filter(usable);
+      const partial = available.length < required.length;
+      row[key] = available.length && (!partial || key === 'water_m3')
+        ? available.reduce((sum, month) => sum + month[key], 0) : null;
+      if (partial && row[key] != null) {
+        const missing = required.filter(month => !usable(month)).map(month => monthLabel(month.date));
+        row.annualNote = `${year.year}* · Subtotaal over ${available.length} van ${required.length} maanden. ` +
+          `Ontbrekend: ${missing.join(', ')}.`;
+      }
     }
-    row[quality] = year.year !== Number(currentMonth.slice(0, 4)) &&
+    row[quality] = !row.annualNote && year.year !== Number(currentMonth.slice(0, 4)) &&
       year.months.every(month => month[quality] === 'complete')
       ? 'complete' : 'estimated';
     return row;
