@@ -540,6 +540,24 @@ function renderMeters(current) {
   }
   document.getElementById('gas-meter').textContent = reading(current.gas_meter_m3, 'm³');
   document.getElementById('gas-stamp').textContent = localStamp(current.gas_at_utc);
+  const water = current.water_meter;
+  document.getElementById('water-meter').textContent = Number.isFinite(water?.liters)
+    ? reading(water.liters / 1000, 'm³') : '—';
+  document.getElementById('water-stamp').textContent = water?.status || 'Geen meting';
+}
+
+function renderWaterHistory(rows = []) {
+  const body = document.getElementById('water-history');
+  body.replaceChildren();
+  body.closest('article').hidden = !rows.length;
+  const volume = liters => liters == null ? '—' : meterFormat.format(liters / 1000);
+  for (const row of rows) {
+    const line = body.insertRow();
+    for (const value of [row.date, volume(row.expected), volume(row.actual),
+      row.withdrawn ? 'Ingetrokken' : row.difference]) {
+      line.insertCell().textContent = value;
+    }
+  }
 }
 
 function renderCurrent(current) {
@@ -597,6 +615,7 @@ async function refresh(force = false) {
     if (data.day_chart) {
       document.querySelector('.nota-link').href = notaHref(location, data.nota_port);
       renderToday(data);
+      renderWaterHistory(data.water_history);
       renderCosts(data);
       lastDay = Date.now();
       if (historyDue || data.today !== shownDate) {

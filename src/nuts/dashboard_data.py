@@ -11,6 +11,7 @@ from zoneinfo import ZoneInfo
 
 from .costs import active_rules, calculate_lines, electricity_policy
 from .flow_rates import gas_rate, water_flow
+from . import water_meter
 
 
 LOCAL = ZoneInfo("Europe/Amsterdam")
@@ -268,7 +269,9 @@ def live_snapshot(connection, now=None):
     now = (now or datetime.now(UTC)).astimezone(UTC)
     end = now.replace(tzinfo=None)
     rows = raw_rows(connection, end - timedelta(minutes=10), end)
-    return {"current": current_values(*rows, end), "generated_at_utc": utc_iso(end),
+    current = current_values(*rows, end)
+    current["water_meter"] = water_meter.public_data(connection)
+    return {"current": current, "generated_at_utc": utc_iso(end),
             "today": now.astimezone(LOCAL).date().isoformat()}
 
 
@@ -398,11 +401,14 @@ def snapshot(connection, now=None):
     water = [row for row in water if row["measured_at_utc"] >= raw_start]
     pv_power = [row for row in pv_power if row["measured_at_utc"] >= raw_start]
     current = current_values(p1, pv_power, water, raw_end)
+    current["water_meter"] = water_meter.public_data(connection, history=True)
+    water_history = current["water_meter"].pop("history", [])
     months = slots(month_rows, first_month, last_month, "usage_month", next_month)
     return {
         "generated_at_utc": now.isoformat(timespec="seconds").replace("+00:00", "Z"),
         "timezone": "Europe/Amsterdam", "today": local_today.isoformat(),
         "current": current,
+        "water_history": water_history,
         "today_usage": today_usage,
         "days": slots(daily_rows, first_day, yesterday, "usage_date", lambda day: day + timedelta(days=1)),
         "months": months,

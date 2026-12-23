@@ -66,6 +66,32 @@ is, blijven beide nieuwe velden leeg (`null`); als alleen P1 te oud is,
 blijft `huisW` leeg.
 De PV-waarde komt uit SEMS+ en kan ongeveer twee minuten achterlopen.
 
+## Watermeter controleren
+
+Open via de bestaande SSH-tunnel voor tarievenbeheer
+[Watermeter](http://127.0.0.1:8765/watermeter). Lees de fysieke meter af
+terwijl er geen water loopt. Voer m³ zonder duizendtallenpunt in, bijvoorbeeld
+`1284,637` voor 1284 m³ en 637 liter. Controleer het verschil en bevestig.
+Een gewijzigde pulsteller tijdens de bevestiging vereist een nieuwe aflezing.
+
+De eerste aflezing is de beginstand. De tegel op Actueel telt daar de
+nieuwe liters uit de lokale SQLite-teller bij op. Een volgende aflezing
+vervangt dit uitgangspunt. Alleen de laatste geldige aflezing kan worden
+ingetrokken. De vorige geldt dan weer. Water toont de laatste twaalf
+controles, het beheer de volledige historie en de privétoelichtingen.
+Verbruiksreeksen, kosten en MQTT blijven ongewijzigd.
+
+Beide webdiensten lezen de lokale waterbuffer alleen-lezen. Bij een
+vervangen buffer of een teller onder de bewaarde waarde is een nieuwe
+beginstand nodig. Na tien minuten zonder puls of nulmeting verdwijnt de
+stand tijdelijk. De NAS-synchronisatie hoeft niet bij te zijn.
+
+Maak eerst de tabel `nuts_v2.water_meter_readings` aan via phpMyAdmin.
+Het account uit `DB_USER` heeft SELECT, INSERT en UPDATE op de kolom
+`withdrawn_at_utc` nodig. Geef `NOTA_DB_USER` alleen SELECT op de tabel.
+Werk ook `water-sync` bij. Deze maakt bij het openen een blijvende
+telleridentificatie aan. De GPIO-lezer kan blijven draaien.
+
 ## Grafiekenpagina
 
 De nieuwe grafiekenpagina draait los van tarievenbeheer op poort `8767` en

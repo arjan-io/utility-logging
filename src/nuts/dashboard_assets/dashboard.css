@@ -105,3 +105,8 @@
   .meters small{font-size:11px}
 }
 @media(max-width:340px){.meters{grid-template-columns:1fr}}
+.water-history{margin-top:18px;overflow-x:auto}
+.water-history table{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
+.water-history th,.water-history td{text-align:right;padding:10px 6px;border-bottom:1px solid var(--line);white-space:nowrap}
+.water-history th{color:var(--muted)}
+.water-history th:first-child,.water-history td:first-child{text-align:left}

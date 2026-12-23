@@ -61,6 +61,16 @@ class Outbox:
         if not found:
             schema = Path(__file__).resolve().parent / "schema" / SCHEMAS[kind]
             self.connection.executescript(schema.read_text(encoding="utf-8"))
+        if kind == "water":
+            # Keep the counter identity across restarts and outbox pruning.
+            with self.connection:
+                self.connection.execute(
+                    "CREATE TABLE IF NOT EXISTS water_identity "
+                    "(id INTEGER PRIMARY KEY CHECK(id=1), counter_id TEXT NOT NULL)")
+                self.connection.execute(
+                    "INSERT OR IGNORE INTO water_identity VALUES (1, ?)", (str(uuid4()),))
+                self.connection.execute(
+                    "CREATE INDEX IF NOT EXISTS ix_water_latest ON water_outbox(measured_at_utc)")
 
     @property
     def _table(self) -> str:

@@ -61,6 +61,8 @@ services:
     <<: *common
     profiles: ["tariffs"]
     command: ["python", "-m", "nuts.tariff_admin"]
+    volumes:
+      - ${DATA_DIR:-./data}/water:/var/lib/nuts:ro
     ports:
       - "127.0.0.1:${TARIFF_WEB_PORT:-8765}:8765"
 
@@ -83,8 +85,11 @@ services:
     <<: *common
     profiles: ["dashboard"]
     command: ["python", "-m", "nuts.dashboard_web"]
+    volumes:
+      - ${DATA_DIR:-./data}/water:/var/lib/nuts:ro
     env_file: []
     environment:
+      WATER_OUTBOX_PATH: ${WATER_OUTBOX_PATH:-/var/lib/nuts/water.sqlite}
       DB_HOST: ${DB_HOST}
       DB_PORT: ${DB_PORT:-3306}
       NOTA_DB_USER: ${NOTA_DB_USER:-}

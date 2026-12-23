@@ -14,6 +14,7 @@ from urllib.parse import parse_qs, quote, urlsplit
 from zoneinfo import ZoneInfo
 
 from . import advance_admin, advance_logic, nota, tariff_logic as logic, tariff_overview, tariff_quick
+from . import water_admin, water_meter
 
 
 TOKEN = secrets.token_urlsafe(32)
@@ -458,7 +459,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         path = urlsplit(self.path).path
         if path not in ("/", "/stroom", "/gas", "/water", "/archief",
-                        "/setup", "/advances", "/nota", "/new", "/withdraw", "/edit", "/successor"):
+                        "/setup", "/advances", "/watermeter", "/nota", "/new", "/withdraw", "/edit", "/successor"):
             self.send_error(HTTPStatus.NOT_FOUND)
             return
         connection = None
@@ -485,6 +486,8 @@ class Handler(BaseHTTPRequestHandler):
                     connection, commodity, TOKEN, path == "/archief", notice)
             elif path == "/setup":
                 rendered = page(connection, notice)
+            elif path == "/watermeter":
+                rendered = water_admin.page(connection, TOKEN, notice)
             elif path == "/advances":
                 rendered = advance_admin.page(connection, TOKEN, notice)
             elif path == "/nota":
@@ -517,6 +520,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         path = urlsplit(self.path).path
         if path not in ("/contract", "/settlement", "/source", "/rule",
+                        "/watermeter/check", "/watermeter/save", "/watermeter/withdraw",
                         "/export-excess", "/feedin-fixed", "/activate", "/discard",
                         "/advance", "/advance-due", "/advance-void", "/new", "/withdraw", "/edit", "/successor"):
             self.send_error(HTTPStatus.NOT_FOUND)
@@ -535,7 +539,12 @@ class Handler(BaseHTTPRequestHandler):
                 raise logic.InputError("Formulier verlopen; laad de pagina opnieuw")
             connection = database()
             try:
-                if path == "/contract":
+                if path == "/watermeter/check":
+                    self.html(HTTPStatus.OK, water_admin.preview(connection, TOKEN, form))
+                    return
+                elif path.startswith("/watermeter/"):
+                    message = water_meter.apply(connection, form, path == "/watermeter/withdraw")
+                elif path == "/contract":
                     logic.save_contract(connection, form)
                     message = "Contract opgeslagen; vorige contractdatum afgesloten."
                 elif path == "/settlement":
@@ -589,7 +598,9 @@ class Handler(BaseHTTPRequestHandler):
                     message = "Concept verworpen; het telt niet mee in de berekeningen."
                 connection.commit()
                 self.send_response(HTTPStatus.SEE_OTHER)
-                if path.startswith("/advance"):
+                if path.startswith("/watermeter/"):
+                    destination = "/watermeter"
+                elif path.startswith("/advance"):
                     destination = "/advances"
                 elif path == "/new":
                     destination = tariff_overview.PATHS[tariff_quick.TEMPLATES[form["template"]][2]]
@@ -606,7 +617,9 @@ class Handler(BaseHTTPRequestHandler):
                 connection.close()
         except logic.InputError as exc:
             destination = "/advances" if path.startswith("/advance") else "/setup"
-            if path == "/new":
+            if path.startswith("/watermeter/"):
+                destination = "/watermeter"
+            elif path == "/new":
                 destination = "/new?type=" + quote(form.get("template", "")) if "form" in locals() else "/new"
             elif "form" in locals():
                 destination = return_page(form)
