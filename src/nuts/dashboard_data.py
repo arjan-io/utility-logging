@@ -224,6 +224,18 @@ def raw_rows(connection, meter_start, raw_end):
 
 
 def current_values(p1, pv_power, water, raw_end):
+    """Include all four P1 registers and the gas meter's own measurement time.
+
+    >>> now = datetime(2026, 12, 22, 14, 30)
+    >>> row = dict(measured_at_utc=now, import_w=300, export_w=0, gas_m3=123.456,
+    ...            gas_measured_at_utc=now - timedelta(minutes=5),
+    ...            import_high_kwh=12, import_low_kwh=34, export_high_kwh=56, export_low_kwh=0)
+    >>> current = current_values([row], [], [], now)
+    >>> [current[key] for key in METRICS[:4]]
+    [34.0, 12.0, 0.0, 56.0]
+    >>> current["gas_meter_m3"], current["gas_at_utc"]
+    (123.456, '2026-12-22T14:25:00.000Z')
+    """
     latest_p1 = p1[-1] if p1 else None
     latest_pv = pv_power[-1] if pv_power else None
     latest_water = water[-1] if water else None
@@ -235,7 +247,11 @@ def current_values(p1, pv_power, water, raw_end):
         "p1_at_utc": utc_iso(latest_p1["measured_at_utc"]) if latest_p1 else None,
         "pv_at_utc": utc_iso(latest_pv["measured_at_utc"]) if latest_pv else None,
         "water_at_utc": utc_iso(latest_water["measured_at_utc"]) if latest_water else None,
-        "gas_at_utc": utc_iso(latest_gas["measured_at_utc"]) if latest_gas else None,
+        "gas_at_utc": utc_iso(latest_gas["gas_measured_at_utc"] or latest_gas["measured_at_utc"]) if latest_gas else None,
+        "import_high_kwh": number(latest_p1["import_high_kwh"]) if latest_p1 else None,
+        "import_low_kwh": number(latest_p1["import_low_kwh"]) if latest_p1 else None,
+        "export_high_kwh": number(latest_p1["export_high_kwh"]) if latest_p1 else None,
+        "export_low_kwh": number(latest_p1["export_low_kwh"]) if latest_p1 else None,
         "import_w": number(latest_p1["import_w"]) if p1_fresh else None,
         "export_w": number(latest_p1["export_w"]) if p1_fresh else None,
         "pv_w": number(latest_pv["current_w"]) if pv_fresh else None,

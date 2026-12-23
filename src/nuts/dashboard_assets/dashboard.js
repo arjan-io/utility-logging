@@ -499,7 +499,25 @@ function renderCosts(data) {
   }
 }
 
+const meterFormat = new Intl.NumberFormat('nl-NL', {
+  minimumFractionDigits: 3, maximumFractionDigits: 3,
+});
+
+function renderMeters(current) {
+  const reading = (value, unit) => Number.isFinite(value) ? meterFormat.format(value) + ' ' + unit : '—';
+  for (const flow of ['import', 'export']) {
+    for (const register of ['high', 'low']) {
+      document.getElementById(flow + '-' + register).textContent =
+        reading(current[flow + '_' + register + '_kwh'], 'kWh');
+    }
+    document.getElementById(flow + '-stamp').textContent = localStamp(current.p1_at_utc);
+  }
+  document.getElementById('gas-meter').textContent = reading(current.gas_meter_m3, 'm³');
+  document.getElementById('gas-stamp').textContent = localStamp(current.gas_at_utc);
+}
+
 function renderCurrent(current) {
+  renderMeters(current);
   const watts = value => value == null ? '—' : valueText(value, 0) + ' W';
   const rate = (value, unit) => value == null ? '—' :
     new Intl.NumberFormat('nl-NL', {minimumFractionDigits: 2, maximumFractionDigits: 2}).format(value) + ' ' + unit;

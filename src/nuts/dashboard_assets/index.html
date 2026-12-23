@@ -54,6 +54,31 @@
       </div>
       <div class="overview-heading"><h2>Vandaag</h2></div>
       <div id="overview-charts" class="chart-grid"></div>
+      <div class="overview-heading"><h2 id="meter-heading">Meterstanden</h2></div>
+      <div class="meters" role="group" aria-labelledby="meter-heading">
+        <article class="panel meter-import">
+          <h3>Stroomafname</h3>
+          <dl><dt>Normaal</dt><dd id="import-high">—</dd>
+              <dt>Dal</dt><dd id="import-low">—</dd></dl>
+          <small id="import-stamp"></small>
+        </article>
+        <article class="panel meter-export">
+          <h3>Teruglevering</h3>
+          <dl><dt>Normaal</dt><dd id="export-high">—</dd>
+              <dt>Dal</dt><dd id="export-low">—</dd></dl>
+          <small id="export-stamp"></small>
+        </article>
+        <article class="panel meter-gas">
+          <h3>Gas</h3>
+          <dl><dt>Meterstand</dt><dd id="gas-meter">—</dd></dl>
+          <small id="gas-stamp"></small>
+        </article>
+        <article class="panel meter-water">
+          <h3>Water</h3>
+          <dl><dt>Meterstand</dt><dd>—</dd></dl>
+          <small>Nog niet beschikbaar</small>
+        </article>
+      </div>
       <article class="panel day-costs">
         <h2 class="eyebrow" id="cost-heading">Geschatte kosten</h2>
         <table aria-labelledby="cost-heading">

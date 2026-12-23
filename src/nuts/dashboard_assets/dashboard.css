@@ -84,3 +84,24 @@
   .day-costs th,.day-costs td{padding:7px 3px}
   #overview-charts .axis,#overview-charts .clock{font-size:16px}
 }
+
+.meters{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px}
+.meters .panel{display:flex;flex-direction:column;padding:17px 20px}
+.meter-import{--accent:#df893e}
+.meter-export{--accent:#15994b}
+.meter-gas{--accent:#ffdc00}
+.meter-water{--accent:#1274d6}
+.meters h3{margin:0;display:flex;align-items:center;gap:8px;font-size:18px;letter-spacing:-.025em}
+.meters h3:before{content:"";width:10px;height:10px;border-radius:50%;background:var(--accent)}
+.meters dl{margin:0 0 14px}
+.meters dt,.meters small{color:#51686f;font-size:13px;margin-top:10px}
+.meters dd{margin:0;font-size:clamp(18px,1.7vw,22px);font-weight:730;font-variant-numeric:tabular-nums;letter-spacing:-.025em}
+.meters small{margin-top:auto;border-top:1px solid var(--line);padding-top:9px;font-size:12px}
+@media(max-width:900px){.meters{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}}
+@media(max-width:480px){
+  .meters .panel{padding:12px 10px}
+  .meters h3{font-size:15px;gap:5px}
+  .meters dd{font-size:clamp(14px,4vw,18px)}
+  .meters small{font-size:11px}
+}
+@media(max-width:340px){.meters{grid-template-columns:1fr}}
