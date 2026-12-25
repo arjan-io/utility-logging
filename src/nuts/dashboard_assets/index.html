@@ -19,7 +19,10 @@
     <section id="actueel" class="tab-panel active" aria-label="Actueel">
       <div class="live-row">
         <article class="panel flow-panel">
-          <h2 class="eyebrow">Actueel vermogen</h2>
+          <div class="flow-heading">
+            <h2 class="eyebrow">Actueel vermogen</h2>
+            <span id="tariff-indicator">Tarief onbekend</span>
+          </div>
           <div class="flow">
             <div class="source solar">
               <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M17 16a7 7 0 0 1 14 0M24 2v3M13 6l2 2M35 6l-2 2M7 15h4M37 15h4M9 20h30l5 17H4zM7 28h34M19 20l-2 17M29 20l2 17M24 37v6M16 43h16"/></svg>
@@ -93,8 +96,8 @@
     <section id="gas" class="tab-panel" aria-label="Gas"><div class="section-head"><h2>Gas</h2><p>Verbruik uit de cumulatieve gasmeterstand.</p></div><div id="gas-charts" class="chart-grid"></div></section>
     <section id="water" class="tab-panel" aria-label="Water"><div class="section-head"><h2>Water</h2><p>1 puls = 1 liter. Uren zonder ontvangen event blijven leeg.</p></div><div id="water-charts" class="chart-grid"></div>
       <article class="panel water-history" hidden>
-        <h2>Laatste metercontroles</h2>
-        <table><thead><tr><th>Datum</th><th>Berekend (m³)</th><th>Afgelezen (m³)</th><th>Verschil</th></tr></thead>
+        <h2>Meterstanden</h2>
+        <table><thead><tr><th>Datum</th><th>Berekend (m³)</th><th>Meterstand (m³)</th><th>Verschil</th></tr></thead>
           <tbody id="water-history"></tbody></table>
       </article>
     </section>

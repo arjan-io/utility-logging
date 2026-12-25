@@ -552,7 +552,14 @@ function renderWaterHistory(rows = []) {
   }
 }
 
+function renderTariff(code) {
+  const badge = document.getElementById('tariff-indicator');
+  badge.className = code === 1 ? 'low' : code === 2 ? 'high' : '';
+  badge.textContent = code === 1 ? 'Daltarief' : code === 2 ? 'Normaaltarief' : 'Tarief onbekend';
+}
+
 function renderCurrent(current) {
+  renderTariff(current.meter_tariff_code);
   renderMeters(current);
   const watts = value => value == null ? '—' : valueText(value, 0) + ' W';
   const rate = (value, unit) => value == null ? '—' :
@@ -621,6 +628,7 @@ async function refresh(force = false) {
     updated.classList.add('online');
   } catch (error) {
     if (pending !== request) return;
+    renderTariff(null);
     updated.classList.remove('online');
     message.textContent = 'Bijwerken mislukt. We proberen het over 30 seconden opnieuw.';
     console.error(error);

@@ -40,15 +40,16 @@ def read_counter():
 
 
 def records(connection, lock=False, admin=False, current_only=False):
-    columns = ("id, measured_at_utc, counter_id, pulses_total, actual_liters, "
+    columns = ("id, measured_at_utc, reading_date, counter_id, pulses_total, actual_liters, "
                "expected_liters, withdrawn_at_utc")
     if admin:
         columns += ", note"
     sql = "SELECT " + columns + " FROM water_meter_readings"
     if current_only:
-        sql += " WHERE withdrawn_at_utc IS NULL ORDER BY id DESC LIMIT 1"
+        sql += (" WHERE withdrawn_at_utc IS NULL AND counter_id IS NOT NULL"
+                " AND pulses_total IS NOT NULL ORDER BY measured_at_utc DESC, id DESC LIMIT 1")
     else:
-        sql += " ORDER BY id DESC"
+        sql += " ORDER BY COALESCE(measured_at_utc, reading_date) DESC, id DESC"
     if lock:
         sql += " FOR UPDATE"
     with closing(connection.cursor(dictionary=True)) as cursor:
@@ -57,7 +58,17 @@ def records(connection, lock=False, admin=False, current_only=False):
 
 
 def latest(rows):
-    return next((row for row in rows if row["withdrawn_at_utc"] is None), None)
+    """Date-only readings are history, never a reference for the pulse counter.
+
+    >>> old = dict(withdrawn_at_utc=None, counter_id=None, pulses_total=None)
+    >>> active = dict(withdrawn_at_utc=None, counter_id="a", pulses_total=0)
+    >>> latest([old, dict(active, withdrawn_at_utc=True), active]) is active
+    True
+    >>> latest([old]) is None
+    True
+    """
+    return next((row for row in rows if row["withdrawn_at_utc"] is None
+                 and row["counter_id"] is not None and row["pulses_total"] is not None), None)
 
 
 def estimate(anchor, sample):
@@ -72,8 +83,6 @@ def estimate(anchor, sample):
     (1284637, 1200, 0)
     >>> difference(dict(actual_liters=1000, expected_liters=1045))
     '-45 L'
-    >>> latest([dict(withdrawn_at_utc=True), dict(withdrawn_at_utc=None, id=1)])["id"]
-    1
     """
     if not anchor or not sample or sample[0] != anchor["counter_id"] or sample[1] < anchor["pulses_total"]:
         return None
@@ -82,7 +91,7 @@ def estimate(anchor, sample):
 
 def difference(row):
     if row["expected_liters"] is None:
-        return "Beginstand"
+        return "—"
     delta = row["actual_liters"] - row["expected_liters"]
     return "{:+d} L".format(delta) if delta else "Geen verschil"
 
@@ -93,8 +102,8 @@ def public_data(connection, history=False):
         anchor = latest(rows)
         sample = read_counter()
         value = estimate(anchor, sample)
-        status = ("Beginstand nodig" if not anchor else "Geen recente pulsteller" if not sample
-                  else "Nieuwe beginstand nodig" if value is None else
+        status = ("Meterstand nodig" if not anchor else "Geen recente pulsteller" if not sample
+                  else "Nieuwe aflezing nodig" if value is None else
                   "Gecontroleerd op " + local_date(anchor))
         result = {"liters": value, "status": status}
         if history:
@@ -110,6 +119,8 @@ def public_data(connection, history=False):
 
 
 def local_date(row):
+    if row["measured_at_utc"] is None:
+        return row["reading_date"].strftime("%d-%m-%Y")
     return row["measured_at_utc"].replace(tzinfo=timezone.utc).astimezone(LOCAL).strftime("%d-%m-%Y %H:%M")
 
 

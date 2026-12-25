@@ -17,6 +17,12 @@
 /* Actueel */
 .live-row{display:grid;grid-template-columns:3fr 1fr 1fr;gap:18px}
 .live-row .panel{padding:18px}
+.flow-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+.flow-heading .eyebrow{margin:0}
+#tariff-indicator{display:inline-flex;align-items:center;gap:6px;padding:3px 9px;border-radius:20px;font-size:12px;font-weight:650;color:#51686f;background:#eef2f3}
+#tariff-indicator:before{content:"";width:8px;height:8px;border-radius:50%;background:var(--dot,currentColor)}
+#tariff-indicator.low{--dot:#15994b;background:#e3f8ea;color:#106634}
+#tariff-indicator.high{--dot:#df893e;background:#fff0df;color:#874011}
 .day-costs{padding:18px 24px}
 .rate-panel .source{justify-content:flex-start;padding:8px 0}
 .gas-rate svg{stroke:#9b6800;fill:#ffdc00}

@@ -222,7 +222,7 @@ def water_today(rows, start, end):
 def raw_rows(connection, meter_start, raw_end):
     p1 = query(connection, """
         SELECT measured_at_utc, import_w, export_w, gas_m3, gas_measured_at_utc,
-               import_low_kwh, import_high_kwh, export_low_kwh, export_high_kwh
+               import_low_kwh, import_high_kwh, export_low_kwh, export_high_kwh, meter_tariff_code
         FROM p1_reading WHERE measured_at_utc BETWEEN %s AND %s
         ORDER BY measured_at_utc
     """, (meter_start, raw_end))
@@ -258,6 +258,10 @@ def current_values(p1, pv_power, water, raw_end):
     [34.0, 12.0, 0.0, 56.0]
     >>> current["gas_meter_m3"], current["gas_at_utc"]
     (123.456, '2026-12-22T14:25:00.000Z')
+    >>> current_values([dict(row, meter_tariff_code=2)], [], [], now)["meter_tariff_code"]
+    2
+    >>> current_values([dict(row, meter_tariff_code=1)], [], [], now + timedelta(minutes=3))["meter_tariff_code"] is None
+    True
     """
     latest_p1 = p1[-1] if p1 else None
     latest_pv = pv_power[-1] if pv_power else None
@@ -268,6 +272,7 @@ def current_values(p1, pv_power, water, raw_end):
                     and raw_end - latest_pv["measured_at_utc"] <= timedelta(minutes=10))
     current = {
         "p1_at_utc": utc_iso(latest_p1["measured_at_utc"]) if latest_p1 else None,
+        "meter_tariff_code": latest_p1.get("meter_tariff_code") if p1_fresh else None,
         "pv_at_utc": utc_iso(latest_pv["measured_at_utc"]) if latest_pv else None,
         "water_at_utc": utc_iso(latest_water["measured_at_utc"]) if latest_water else None,
         "gas_at_utc": utc_iso(latest_gas["gas_measured_at_utc"] or latest_gas["measured_at_utc"]) if latest_gas else None,

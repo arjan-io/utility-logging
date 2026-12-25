@@ -74,11 +74,12 @@ terwijl er geen water loopt. Voer m³ zonder duizendtallenpunt in, bijvoorbeeld
 `1284,637` voor 1284 m³ en 637 liter. Controleer het verschil en bevestig.
 Een gewijzigde pulsteller tijdens de bevestiging vereist een nieuwe aflezing.
 
-De eerste aflezing is de beginstand. De tegel op Actueel telt daar de
-nieuwe liters uit de lokale SQLite-teller bij op. Een volgende aflezing
-vervangt dit uitgangspunt. Alleen de laatste geldige aflezing kan worden
-ingetrokken. De vorige geldt dan weer. Water toont de laatste twaalf
-controles, het beheer de volledige historie en de privétoelichtingen.
+Actueel telt de nieuwe liters uit de lokale SQLite-teller bij de laatste
+geldige meterstand met pulsteller op. Alleen die stand kan worden
+ingetrokken. De vorige met pulsteller geldt dan weer. Water toont de
+laatste twaalf standen op afleesdatum, het beheer de volledige historie
+en de privétoelichtingen. Oudere standen met alleen een lokale datum
+staan in dezelfde tabel en hebben geen invloed op de actuele berekening.
 Verbruiksreeksen, kosten en MQTT blijven ongewijzigd.
 
 Beide webdiensten lezen de lokale waterbuffer alleen-lezen. Bij een
@@ -86,13 +87,19 @@ vervangen buffer of een teller onder de bewaarde waarde is een nieuwe
 beginstand nodig. Na tien minuten zonder puls of nulmeting verdwijnt de
 stand tijdelijk. De NAS-synchronisatie hoeft niet bij te zijn.
 
-Maak eerst de tabel `nuts_v2.water_meter_readings` aan via phpMyAdmin.
+Voeg voor de migratie in `nuts_v2.water_meter_readings` een unieke,
+optionele kolom `reading_date` (DATE) toe. Alleen voor standen zonder
+tijdstip blijven `measured_at_utc`, `counter_id` en `pulses_total` NULL.
 Het account uit `DB_USER` heeft SELECT, INSERT en UPDATE op de kolom
 `withdrawn_at_utc` nodig. Geef `NOTA_DB_USER` alleen SELECT op de tabel.
 Werk ook `water-sync` bij. Deze maakt bij het openen een blijvende
 telleridentificatie aan. De GPIO-lezer kan blijven draaien.
 
 ## Grafiekenpagina
+
+De tegel Actueel vermogen toont het actieve P1-telwerk uit
+`meter_tariff_code` (1 dal, 2 normaal). Na twee minuten zonder nieuwe
+P1-meting of bij een onbekende code verschijnt ‘Tarief onbekend’.
 
 De nieuwe grafiekenpagina draait los van tarievenbeheer op poort `8767` en
 gebruikt het alleen-lezen account `NOTA_DB_USER`. Ze toont actueel vermogen,
