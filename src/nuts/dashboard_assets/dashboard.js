@@ -132,7 +132,7 @@ function chart(target, title, rows, series, options = {}) {
     barSeries.forEach((item, seriesIndex) => {
       const value = row[item.key];
       if (!visible(row, item)) return;
-      const quality = item.quality ? row[item.quality] : null;
+      const quality = item.quality && !options.hideEstimatesLabel ? row[item.quality] : null;
       const barWidth = options.mode === 'stacked'
         ? groupedWidth
         : groupedWidth / Math.max(barSeries.length, 1);
@@ -272,23 +272,12 @@ function monthlyComparison(years, key, quality) {
   return {rows, series};
 }
 
-// Only the annual water chart attributes the full billing period to its closing year.
-const WATER_INVOICES = {
-  2025: {m3: 184, period: '19-12-2024 t/m 22-12-2025'},
-};
-
 function yearlyRows(years, keys, quality, currentMonth) {
   return years.map(year => {
     const row = {date: year.year + '-01-01'};
     const required = year.year === Number(currentMonth.slice(0, 4))
       ? year.months.slice(0, Number(currentMonth.slice(5, 7)) - 1) : year.months;
     for (const key of keys) {
-      const invoice = key === 'water_m3' && WATER_INVOICES[year.year];
-      if (invoice) {
-        row[key] = invoice.m3;
-        row.annualNote = `${year.year}* · Jaarafrekening van ${invoice.period} (${valueText(invoice.m3)} m³).`;
-        continue;
-      }
       const usable = month => Number.isFinite(month[key]) &&
         !['unknown', 'not_collected'].includes(month[quality]);
       const available = required.filter(usable);
@@ -340,7 +329,8 @@ function makeCharts(data) {
     ['water-charts', 'Waterverbruik', 'LAATSTE 31 DAGEN', 'water-days', days,
       [{key: 'water_m3', quality: 'water_quality', label: 'Water', color: COLORS.water}], {mode: 'column', unit: 'm³'}],
     ['water-charts', 'Waterverbruik', 'LAATSTE 13 VOLTOOIDE MAANDEN', 'water-months', months,
-      [{key: 'water_m3', quality: 'water_quality', label: 'Water', color: COLORS.water}], {mode: 'column', month: true, unit: 'm³'}],
+      [{key: 'water_m3', quality: 'water_quality', label: 'Water', color: COLORS.water}],
+      {mode: 'column', month: true, unit: 'm³', hideEstimatesLabel: true}],
     ['zon-charts', 'PV-vermogen', 'LAATSTE 24 UUR', 'pv-power', data.recent.pv_w,
       [{key: 'value', label: 'PV', color: COLORS.pv}], {mode: 'line', time: true, unit: 'W', digits: 0}],
     ['zon-charts', 'Opwek', 'LAATSTE 31 DAGEN', 'pv-days', days,
@@ -371,13 +361,15 @@ function makeCharts(data) {
     panel(container, title + ' per jaar', 'VIJF KALENDERJAREN · LOPEND JAAR T/M VORIGE MAAND', id);
     chart(id, title + ' per jaar', yearlyRows(years, keys, quality, data.today.slice(0, 7)),
       annualSeries, {mode: keys.length > 1 ? 'stacked' : 'column', year: true, unit,
+        hideEstimatesLabel: compareKey === 'water_m3',
         barDigits: container === 'gas-charts' ? 0 : undefined});
     const comparison = monthlyComparison(years, compareKey, quality);
     const comparisonId = 'compare-' + container + '-' + compareKey;
     panel(container, title + ' per kalendermaand', 'VIJF JAAR · STAVEN EN GEMIDDELDE LIJN',
       comparisonId, true);
     chart(comparisonId, title + ' per kalendermaand', comparison.rows,
-      comparison.series, {mode: 'compare', compare: true, unit, showBarValues: false});
+      comparison.series, {mode: 'compare', compare: true, hideEstimatesLabel: compareKey === 'water_m3',
+        unit, showBarValues: false});
   });
 }
 

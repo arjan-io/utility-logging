@@ -76,6 +76,28 @@ def slots(rows, first, last, key, step):
     return result
 
 
+def fill_water_months(months, corrections):
+    """Use whole-month replacements only while the source month is unavailable.
+
+    >>> day = date(2025, 7, 1)
+    >>> month = empty_period(day)
+    >>> fixes = [{"usage_month": day, "water_m3": Decimal("16.799")}]
+    >>> fill_water_months([month], fixes)
+    >>> month["water_m3"], month["water_quality"], month["gas_m3"]
+    (16.799, 'estimated', None)
+    >>> month.update(water_m3=0, water_quality="complete")
+    >>> fill_water_months([month], fixes)
+    >>> month["water_m3"]
+    0
+    """
+    values = {row["usage_month"].isoformat(): number(row["water_m3"]) for row in corrections}
+    for month in months:
+        value = values.get(month["date"])
+        if value is not None and (month["water_m3"] is None or
+                                  month["water_quality"] in ("unknown", "not_collected")):
+            month.update(water_m3=value, water_quality="estimated")
+
+
 def power_bucket(moment):
     return moment.replace(minute=(moment.minute // 5) * 5, second=0, microsecond=0)
 
@@ -404,6 +426,18 @@ def snapshot(connection, now=None):
     current["water_meter"] = water_meter.public_data(connection, history=True)
     water_history = current["water_meter"].pop("history", [])
     months = slots(month_rows, first_month, last_month, "usage_month", next_month)
+    try:
+        corrections = query(connection, """
+            SELECT usage_month, water_m3 FROM water_month_corrections
+            WHERE usage_month BETWEEN %s AND %s
+        """, (first_month, last_month))
+    except Exception as exc:
+        # Older installations may not have the optional table or SELECT grant yet.
+        if getattr(exc, "errno", None) not in (1142, 1146):
+            raise
+        print("Watercorrecties niet beschikbaar:", exc.errno, flush=True)
+    else:
+        fill_water_months(months, corrections)
     return {
         "generated_at_utc": now.isoformat(timespec="seconds").replace("+00:00", "Z"),
         "timezone": "Europe/Amsterdam", "today": local_today.isoformat(),
