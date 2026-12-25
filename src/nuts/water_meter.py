@@ -96,6 +96,39 @@ def difference(row):
     return "{:+d} L".format(delta) if delta else "Geen verschil"
 
 
+def dashboard_history(rows):
+    """Compare successive valid readings using Amsterdam calendar days.
+
+    >>> from datetime import date
+    >>> older = dict(measured_at_utc=None, reading_date=date(2026, 12, 17),
+    ...              actual_liters=1116000, withdrawn_at_utc=None)
+    >>> newer = dict(older, measured_at_utc=datetime(2026, 12, 22, 23, 30),
+    ...              reading_date=None, actual_liters=1118856)
+    >>> history = dashboard_history([newer, dict(older, withdrawn_at_utc=True), older])
+    >>> history[0]
+    {'date': '23-12-2026', 'actual': 1118856, 'usage_liters': 2856, 'days': 6}
+    >>> history[1]["usage_liters"] is None
+    True
+    """
+    result = []
+    previous_day = previous_liters = None
+    for row in reversed(rows):
+        if row["withdrawn_at_utc"] is not None:
+            continue
+        stamp = row["measured_at_utc"]
+        day = (stamp.replace(tzinfo=timezone.utc).astimezone(LOCAL).date()
+               if stamp is not None else row["reading_date"])
+        liters_now = row["actual_liters"]
+        days = usage = None
+        if previous_day is not None and liters_now >= previous_liters:
+            days = (day - previous_day).days
+            usage = liters_now - previous_liters
+        result.append({"date": day.strftime("%d-%m-%Y"), "actual": liters_now,
+                       "usage_liters": usage, "days": days})
+        previous_day, previous_liters = day, liters_now
+    return result[-12:][::-1]
+
+
 def public_data(connection, history=False):
     try:
         rows = records(connection, current_only=not history)
@@ -107,10 +140,7 @@ def public_data(connection, history=False):
                   "Gecontroleerd op " + local_date(anchor))
         result = {"liters": value, "status": status}
         if history:
-            result["history"] = [
-                {"date": local_date(r), "actual": r["actual_liters"], "expected": r["expected_liters"],
-                 "difference": difference(r), "withdrawn": r["withdrawn_at_utc"] is not None}
-                for r in rows[:12]]
+            result["history"] = dashboard_history(rows)
         return result
     except Exception as exc:
         # Keep the rest of the dashboard available during rollout.

@@ -545,8 +545,9 @@ function renderWaterHistory(rows = []) {
   const volume = liters => liters == null ? '—' : meterFormat.format(liters / 1000);
   for (const row of rows) {
     const line = body.insertRow();
-    for (const value of [row.date, volume(row.expected), volume(row.actual),
-      row.withdrawn ? 'Ingetrokken' : row.difference]) {
+    const average = row.days > 0 ? valueText(row.usage_liters / row.days, 0) : '—';
+    for (const value of [row.date, volume(row.actual), volume(row.usage_liters),
+      row.days ?? '—', average]) {
       line.insertCell().textContent = value;
     }
   }
